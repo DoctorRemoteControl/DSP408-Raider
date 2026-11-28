@@ -1,0 +1,33 @@
+{
+  "firmware": "FIR408 V0113P",
+  "peq": {
+    "source": "out/write/bypass-all-input-output-peqs-verify/{before,after}/assembled-data.hex.txt",
+    "start": 1436,
+    "before": "000000000000000000000000010100000000000000000000",
+    "after": "FF00FF00FF00FF00FF01FF01FF01FF01FF01FF01FF01FF01"
+  },
+  "out8_crossover": {
+    "source": "out/fir/fir408-peq-crossover-pings/{baseline,after}/all-blocks.hex.txt",
+    "start": 1344,
+    "before": "00002C0100000A0A",
+    "after": "00002C0100001010",
+    "short_form_ack": "01 00 01 01"
+  },
+  "out5_crossover": {
+    "source": "out/fir/out5-distinct-values-for-screenshot/{before,after}/assembled-data.hex.txt",
+    "start": 1020,
+    "before": "00002C0100000A0A",
+    "after": "5000F000050F1010",
+    "high_pass_request": "00 01 05 32 08 50 00 05",
+    "low_pass_request": "00 01 05 31 08 F0 00 0F"
+  },
+  "out6_limiter": {
+    "source": "out/read-decode/all-limit-minmax/out6/block-23-{before,after}.hex.txt and block-24-after.hex.txt",
+    "ratio_block": "0x17",
+    "ratio_payload_offset": 53,
+    "ratio_before_hex": "0000",
+    "ratio_after_hex": "0F00",
+    "attack_block": "0x18",
+    "attack_payload_offset": 5
+  }
+}

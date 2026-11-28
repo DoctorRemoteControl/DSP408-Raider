@@ -1,0 +1,13 @@
+// Run from the tracks-dsp-raider project directory.
+let snapshot = loadSnapshot("src/test/resources/fixtures/fir408-example-snapshot.json");
+let gainValue = parameter(snapshot, "Out2", "gain");
+assert(gainValue.status == "CONFIRMED");
+print("Out2 gain=${gainValue.value} ${gainValue.unit}");
+let change = planChange(snapshot, "Out2", "gain", -3.04);
+assert(change.status == "READY");
+assert(change.rounded);
+print("Prepared payload=${change.payloadHex}");
+let muteValue = parameter(snapshot, "InA", "mute");
+assert(muteValue.status == "CONFIRMED");
+assert(muteValue.value == 0);
+print("InA mute=${muteValue.value}");
