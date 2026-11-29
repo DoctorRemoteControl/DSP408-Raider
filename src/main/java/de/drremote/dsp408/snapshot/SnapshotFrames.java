@@ -17,7 +17,7 @@ public final class SnapshotFrames {
         DeviceIdentity identity = snapshot.identity();
         for (var block : snapshot.blocks().entrySet()) {
             int index = block.getKey();
-            if ((hasDsp408V0104Geometry(identity) || identity.compactFinalBlockSize() > 0)
+            if ((hasDsp408V0104Geometry(identity) || identity.fixedFinalBlockSize() > 0)
                     && (index < 0 || index > identity.lastBlock())) {
                 throw new IOException("Unexpected configuration block 0x%02X for %s".formatted(index, identity.version()));
             }
@@ -37,7 +37,7 @@ public final class SnapshotFrames {
             if (hasDsp408V0104Geometry(identity)) {
                 expected = 48;
             } else {
-                expected = identity.profile().equals("FIR408") ? 6 : identity.compactFinalBlockSize();
+                expected = identity.profile().equals("FIR408") ? 6 : identity.fixedFinalBlockSize();
             }
         }
         if ((expected >= 0 && size != expected) || (expected < 0 && (size < 1 || size > 50)))

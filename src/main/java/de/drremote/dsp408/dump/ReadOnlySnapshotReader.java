@@ -36,7 +36,7 @@ public final class ReadOnlySnapshotReader {
             if (blocks) {
                 int end = override == null ? identity.lastBlock() : override;
                 if (end < 0) throw new IllegalArgumentException("Unknown device profile; specify --end-block explicitly");
-                if (identity.compactFinalBlockSize() > 0 && end > identity.lastBlock())
+                if (identity.fixedFinalBlockSize() > 0 && end > identity.lastBlock())
                     throw new IllegalArgumentException("End block exceeds the range for " + identity.version());
                 for (int index = 0; index <= end; index++) {
                     var response = SnapshotFrames.checked(session.readBlock(index), 0x24, index);

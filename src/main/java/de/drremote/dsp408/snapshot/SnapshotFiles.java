@@ -30,8 +30,8 @@ public final class SnapshotFiles {
             throw new IOException("Device version metadata differs from wire response");
         if (root.has("device_profile")) {
             String savedProfile = root.path("device_profile").asText();
-            boolean legacyCompact = savedProfile.equals("UNKNOWN") && identity.compactFinalBlockSize() > 0;
-            if (!savedProfile.equals(identity.profile()) && !legacyCompact)
+            boolean legacyUnknown = savedProfile.equals("UNKNOWN") && identity.fixedFinalBlockSize() > 0;
+            if (!savedProfile.equals(identity.profile()) && !legacyUnknown)
                 throw new IOException("Device profile metadata differs from wire response");
         }
         if (!root.path("blocks").isArray()) throw new IOException("Missing configuration blocks array");
@@ -47,7 +47,7 @@ public final class SnapshotFiles {
         if (root.at("/summary/blocks_total").isNumber() && root.at("/summary/blocks_total").asInt() != blocks.size())
             throw new IOException("Block count metadata differs from block array");
         var snapshot = new Snapshot(identity, blocks);
-        if (identity.compactFinalBlockSize() > 0)
+        if (identity.fixedFinalBlockSize() > 0)
             SnapshotFrames.validateConfigurationGeometry(snapshot);
         return snapshot;
     }

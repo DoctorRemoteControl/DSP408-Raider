@@ -18,7 +18,7 @@ public final class SnapshotAnalysis {
 
     public static String decode(Snapshot snapshot, Path library) throws IOException {
         boolean ordinary = SnapshotFrames.hasDsp408V0104Geometry(snapshot.identity());
-        if (ordinary || snapshot.identity().compactFinalBlockSize() > 0) {
+        if (ordinary || snapshot.identity().fixedFinalBlockSize() > 0) {
             SnapshotFrames.validateConfigurationGeometry(snapshot);
         }
         String heading = "Device: " + snapshot.identity().version() + "\nProfile: " + snapshot.identity().profile() + "\n\n";
@@ -27,15 +27,21 @@ public final class SnapshotAnalysis {
             try { return heading + SnapshotParameters.describe(snapshot) + Fir408Memory.decode(snapshot.data()); }
             catch (IllegalArgumentException e) { throw new IOException("Invalid FIR408 memory", e); }
         }
-        StringBuilder report = new StringBuilder(heading).append(SnapshotParameters.describe(snapshot));
-        if (ordinary) {
-            report.append(Dsp408V0104Readback.describe(snapshot.blockData(), library))
-                    .append("Raw block overview:\n");
-        } else if (snapshot.identity().compactOutputCount() > 0) {
-            report.append(Dsp408V0104Readback.describeCompact(snapshot.blockData(), snapshot.identity(), library))
-                    .append("Raw block overview:\n");
+        StringBuilder report = new StringBuilder(heading);
+        if (snapshot.identity().profile().equals("4x4MINI") || snapshot.identity().profile().equals("4x4MINIPRO")) {
+            MiniReadback.append(report, snapshot.blockData());
+            report.append("Raw block overview:\n");
         } else {
-            report.append("Raw block overview (no memory decoder for this profile):\n");
+            report.append(SnapshotParameters.describe(snapshot));
+            if (ordinary) {
+                report.append(Dsp408V0104Readback.describe(snapshot.blockData(), library))
+                        .append("Raw block overview:\n");
+            } else if (snapshot.identity().compactOutputCount() > 0) {
+                report.append(Dsp408V0104Readback.describeCompact(snapshot.blockData(), snapshot.identity(), library))
+                        .append("Raw block overview:\n");
+            } else {
+                report.append("Raw block overview (no memory decoder for this profile):\n");
+            }
         }
         snapshot.blocks().forEach((index, response) -> report.append("block 0x%02X: %d data bytes\n"
                 .formatted(index, response.payloadLen() - 5)));

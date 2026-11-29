@@ -1,16 +1,29 @@
 package de.drremote.dsp408.usb;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import de.drremote.dsp408.dump.DumpFailedException;
+import de.drremote.dsp408.dump.ReadOnlySnapshotReader;
 import de.drremote.dsp408.protocol.DecodedFrame;
 import de.drremote.dsp408.protocol.DspFrameCodec;
+import de.drremote.dsp408.snapshot.SnapshotAnalysis;
+import de.drremote.dsp408.snapshot.SnapshotFiles;
 import de.drremote.dsp408.usb.hid.DspUsbTransport;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -56,6 +69,172 @@ class UsbDspSessionTest {
             assertThrows(IOException.class, () -> session.sendPayload(OUT8_GAIN, null, true, "write"));
             assertThrows(IOException.class, () -> session.sendPayload(OUT8_GAIN, 0x34, true, "write"));
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"4x4MINI V010,4x4MINI", "4x4MINIPRO V010,4x4MINIPRO"})
+    void dumpsEveryMiniConfigurationBlockAndKeepsTheRawBytes(String firmware, String profile) throws Exception {
+        var transport = new MiniTransport(firmware, 30, 1);
+        try (var session = new UsbDspSession(Optional.empty(), selector -> transport)) {
+            var dump = new ReadOnlySnapshotReader().dump(session, null);
+            var document = new ObjectMapper().readTree(dump.toJson());
+            var snapshot = SnapshotFiles.read(document);
+
+            assertEquals(profile, snapshot.identity().profile());
+            assertEquals(firmware, snapshot.identity().version());
+            assertEquals(IntStream.range(0, 10).boxed().toList(), transport.blocks);
+            assertArrayEquals(transport.configuration, snapshot.data());
+            assertTrue(SnapshotAnalysis.decode(snapshot).contains("block 0x09: 30 data bytes"));
+            ((ObjectNode) document).put("device_profile", "UNKNOWN");
+            assertArrayEquals(transport.configuration, SnapshotFiles.read(document).data());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"4x4MINI V010", "4x4MINIPRO V010"})
+    void decodesSyntheticMiniControlsFromTheObservedWordLocations(String firmware) throws Exception {
+        var transport = new MiniTransport(firmware, 30, 1);
+        var buffer = ByteBuffer.wrap(transport.configuration).order(ByteOrder.LITTLE_ENDIAN);
+        int[] inputGains = {0, 80, 81, 280};
+        int[] outputGains = {400, 79, 81, 401};
+        int[] outputDelays = {48, 1, 96, 32641};
+        for (int channel = 0; channel < 4; channel++) {
+            int input = 34 + 24 * channel;
+            buffer.putShort(input, (short) inputGains[channel]);
+            buffer.putShort(input + 2, (short) (channel % 2));
+            int output = 178 + 74 * channel;
+            buffer.putShort(output, (short) outputGains[channel]);
+            buffer.putShort(output + 2, (short) (channel == 0 ? 1 : channel == 3 ? 2 : 0));
+            buffer.putShort(output + 4, (short) outputDelays[channel]);
+        }
+        buffer.putShort(408, (short) 0x0086);
+        buffer.putShort(410, (short) 0x0209);
+
+        try (var session = new UsbDspSession(Optional.empty(), selector -> transport)) {
+            var dump = new ReadOnlySnapshotReader().dump(session, null);
+            var snapshot = SnapshotFiles.read(new ObjectMapper().readTree(dump.toJson()));
+            String report = SnapshotAnalysis.decode(snapshot);
+            assertTrue(report.contains("| InA | -60.0 dB | OFF | normal | — |"), report);
+            assertTrue(report.contains("| InB | -20.0 dB | ON | inverted | — |"), report);
+            assertTrue(report.contains("| InC | -19.9 dB | ON | normal | — |"), report);
+            assertTrue(report.contains("| InD | 0.0 dB | OFF | inverted | — |"), report);
+            assertTrue(report.contains("| Out1 | 12.0 dB | ON | inverted | 1.000 ms |"), report);
+            assertTrue(report.contains("| Out2 | -20.5 dB | OFF | normal | 0.021 ms |"), report);
+            assertTrue(report.contains("| Out3 | -19.9 dB | OFF | normal | 2.000 ms |"), report);
+            assertTrue(report.contains("| Out4 | unknown | ON | unknown | unknown |"), report);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"4x4MINI V011", "4x4MINIPRO V0100"})
+    void requiresAnExactMiniFirmwareBeforeInferringTheDumpRange(String firmware) {
+        var transport = new MiniTransport(firmware, 30, 1);
+        try (var session = new UsbDspSession(Optional.empty(), selector -> transport)) {
+            var failure = assertThrows(DumpFailedException.class,
+                    () -> new ReadOnlySnapshotReader().dump(session, null));
+            assertTrue(failure.getCause().getMessage().contains("Unknown device profile"), failure.toString());
+            assertTrue(transport.blocks.isEmpty());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"4x4MINI V010", "4x4MINIPRO V010"})
+    void rejectsAnOversizedMiniRangeBeforeReadingAnyBlocks(String firmware) {
+        var transport = new MiniTransport(firmware, 30, 1);
+        try (var session = new UsbDspSession(Optional.empty(), selector -> transport)) {
+            var failure = assertThrows(DumpFailedException.class,
+                    () -> new ReadOnlySnapshotReader().dump(session, 10));
+            assertTrue(failure.getCause().getMessage().contains("End block exceeds"), failure.toString());
+            assertTrue(transport.blocks.isEmpty());
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"4x4MINI V010,29", "4x4MINI V010,50", "4x4MINIPRO V010,29", "4x4MINIPRO V010,50"})
+    void rejectsMalformedMiniLastBlocks(String firmware, int finalBytes) {
+        var transport = new MiniTransport(firmware, finalBytes, 1);
+        try (var session = new UsbDspSession(Optional.empty(), selector -> transport)) {
+            var failure = assertThrows(DumpFailedException.class,
+                    () -> new ReadOnlySnapshotReader().dump(session, null));
+            assertTrue(failure.getCause().getMessage().contains("data length at block 0x09"), failure.toString());
+            assertEquals(IntStream.range(0, 10).boxed().toList(), transport.blocks);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"4x4MINI V010", "4x4MINIPRO V010"})
+    void rejectsAMiniBlockFromAnotherDeviceAddress(String firmware) {
+        var transport = new MiniTransport(firmware, 30, 2);
+        try (var session = new UsbDspSession(Optional.empty(), selector -> transport)) {
+            var failure = assertThrows(DumpFailedException.class,
+                    () -> new ReadOnlySnapshotReader().dump(session, null));
+            assertTrue(failure.getCause().getMessage().contains("No DSP USB reply to 0x27"), failure.toString());
+            assertEquals(IntStream.range(0, 10).boxed().toList(), transport.blocks);
+        }
+    }
+
+    private static final class MiniTransport implements DspUsbTransport {
+        final byte[] configuration = new byte[480];
+        final List<Integer> blocks = new ArrayList<>();
+        private final String firmware;
+        private final int finalBytes;
+        private final int finalSource;
+        private DecodedFrame response;
+
+        MiniTransport(String firmware, int finalBytes, int finalSource) {
+            this.firmware = firmware;
+            this.finalBytes = finalBytes;
+            this.finalSource = finalSource;
+            for (int index = 0; index < configuration.length; index++) {
+                configuration[index] = (byte) (19 + 13 * index);
+            }
+        }
+
+        @Override
+        public byte[] writePayload(byte[] request) {
+            byte[] payload = switch (request[3]) {
+                case 0x10 -> new byte[]{1, 0, 2, 0x10, 0x13};
+                case 0x13 -> {
+                    byte[] ascii = firmware.getBytes(StandardCharsets.US_ASCII);
+                    byte[] identity = new byte[4 + ascii.length];
+                    identity[0] = 1;
+                    identity[2] = (byte) (ascii.length + 1);
+                    identity[3] = 0x13;
+                    System.arraycopy(ascii, 0, identity, 4, ascii.length);
+                    yield identity;
+                }
+                case 0x2c -> new byte[]{1, 0, 5, 0x2c, 0, 0, 0, 0};
+                case 0x27 -> block(request[4] & 0xff);
+                default -> throw new AssertionError("Unexpected command " + request[3]);
+            };
+            response = DspFrameCodec.decode(DspFrameCodec.encode(payload));
+            return DspFrameCodec.encode(request);
+        }
+
+        private byte[] block(int index) {
+            blocks.add(index);
+            int size = index == 9 ? finalBytes : 50;
+            byte[] block = new byte[5 + size];
+            block[0] = (byte) (index == 9 ? finalSource : 1);
+            block[2] = (byte) (size + 2);
+            block[3] = 0x24;
+            block[4] = (byte) index;
+            int start = index * 50;
+            if (start < configuration.length) {
+                System.arraycopy(configuration, start, block, 5, Math.min(size, configuration.length - start));
+            }
+            return block;
+        }
+
+        @Override
+        public Optional<DecodedFrame> readFrame(Duration timeout) {
+            var pending = response;
+            response = null;
+            return Optional.ofNullable(pending);
+        }
+
+        @Override
+        public void close() { }
     }
 
     private static final class StubTransport implements DspUsbTransport {

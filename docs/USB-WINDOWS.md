@@ -61,6 +61,13 @@ Automated tests cover simulated Windows HID behavior. The protocol workflow
 also invokes native enumeration on Windows. Verification with a physical DSP
 under Windows remains open.
 
+`dump --transport usb` reads the ten configuration blocks of `4x4MINI V010`
+and `4x4MINIPRO V010`. Blocks 0–8 contain 50 data bytes each and block 9
+contains 30, for a total of 480 bytes. Feed the saved snapshot to `decode`
+to see gain, mute and polarity for the four inputs and four outputs, plus
+output delay in milliseconds. Firmware replay and synthetic USB tests cover
+the configuration layout and channel fields.
+
 ## Capture evidence
 
 Passive USB import, raw payload reporting, checksum checks and bounded frame
