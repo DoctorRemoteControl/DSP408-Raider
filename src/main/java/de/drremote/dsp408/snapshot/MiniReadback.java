@@ -31,9 +31,11 @@ final class MiniReadback {
         report.append('\n');
         appendChannelNames(report, data);
         appendRouting(report, data);
-        var filters = new FilterCatalog(Dsp408V0104Readback.loadClassicCatalog(null));
+        var catalog = Dsp408V0104Readback.loadClassicCatalog(null);
+        var filters = new FilterCatalog(catalog);
         appendCrossover(report, data, filters);
         MiniPeqReadback.append(report, data, filters);
+        MiniDynamicsReadback.append(report, data, catalog.at("/enums/compressor_ratios"));
     }
 
     private static void appendChannel(StringBuilder report, BlockData data, String channel, int gainAddress,

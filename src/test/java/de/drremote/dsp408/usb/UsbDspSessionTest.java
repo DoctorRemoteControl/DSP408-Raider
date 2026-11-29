@@ -338,6 +338,74 @@ class UsbDspSessionTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"4x4MINI V010", "4x4MINIPRO V010"})
+    void decodesMiniGatesAndCompressorsAcrossConfigurationBlocks(String firmware) throws Exception {
+        var transport = new MiniTransport(firmware, 30, 1);
+        var buffer = ByteBuffer.wrap(transport.configuration).order(ByteOrder.LITTLE_ENDIAN);
+        int[] gateAttacks = {0, 998, 999, 324};
+        int[] gateReleases = {0, 2999, 3000, 657};
+        int[] gateHolds = {0, 998, 999, 783};
+        int[] gateThresholds = {0, 1, 180, 181};
+        int[] compressorAttacks = {0, 124, 998, 65535};
+        int[] compressorReleases = {0, 433, 2999, 3000};
+        int[] compressorThresholds = {140, 0, 220, 221};
+        int[] ratios = {0, 5, 15, 255};
+        int[] knees = {0, 6, 12, 255};
+        for (int channel = 0; channel < 4; channel++) {
+            int gate = 26 + 24 * channel;
+            buffer.putShort(gate, (short) gateAttacks[channel]);
+            buffer.putShort(gate + 2, (short) gateReleases[channel]);
+            buffer.putShort(gate + 4, (short) gateHolds[channel]);
+            buffer.putShort(gate + 6, (short) gateThresholds[channel]);
+
+            int compressor = 170 + 74 * channel;
+            buffer.put(compressor, (byte) ratios[channel]);
+            buffer.put(compressor + 1, (byte) knees[channel]);
+            buffer.putShort(compressor + 2, (short) compressorAttacks[channel]);
+            buffer.putShort(compressor + 4, (short) compressorReleases[channel]);
+            buffer.putShort(compressor + 6, (short) compressorThresholds[channel]);
+        }
+
+        try (var session = new UsbDspSession(Optional.empty(), selector -> transport)) {
+            var dump = new ReadOnlySnapshotReader().dump(session, null);
+            var snapshot = SnapshotFiles.read(new ObjectMapper().readTree(dump.toJson()));
+            String report = SnapshotAnalysis.decode(snapshot);
+            assertEquals(4, report.lines().filter(line -> line.contains(" | Gate | ")).count(), report);
+            assertEquals(4, report.lines().filter(line -> line.contains(" | Compressor | ")).count(), report);
+            assertFalse(report.contains(" | Limiter | "), report);
+            assertTrue(report.contains("""
+                    ## Dynamics
+
+                    | Channel | Processor | Threshold | Attack | Release | Hold | Knee | Ratio | State |
+                    | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+                    | InA | Gate | -90.0 dB (raw 0) | 1 ms (raw 0) | 1 ms (raw 0) | 1 ms (raw 0) | -- | -- | disabled |
+                    | InB | Gate | -89.5 dB (raw 1) | 999 ms (raw 998) | 3000 ms (raw 2999) | 999 ms (raw 998) | -- | -- | active |
+                    | InC | Gate | 0.0 dB (raw 180) | unknown (raw 999) | unknown (raw 3000) | unknown (raw 999) | -- | -- | active |
+                    | InD | Gate | unknown (raw 181) | 325 ms (raw 324) | 658 ms (raw 657) | 784 ms (raw 783) | -- | -- | unknown |
+                    | Out1 | Compressor | -20.0 dB (raw 140) | 1 ms (raw 0) | 1 ms (raw 0) | -- | 0 dB (raw 0) | 1:1.0 (raw 0) | disabled |
+                    | Out2 | Compressor | -90.0 dB (raw 0) | 125 ms (raw 124) | 434 ms (raw 433) | -- | 6 dB (raw 6) | 1:2.0 (raw 5) | active |
+                    | Out3 | Compressor | 20.0 dB (raw 220) | 999 ms (raw 998) | 3000 ms (raw 2999) | -- | 12 dB (raw 12) | Limit (raw 15) | active |
+                    | Out4 | Compressor | unknown (raw 221) | unknown (raw 65535) | unknown (raw 3000) | -- | unknown (raw 255) | unknown (raw 255) | unknown |
+                    """), report);
+
+            var missingGateTail = new TreeMap<>(snapshot.blocks());
+            missingGateTail.remove(2);
+            String partial = SnapshotAnalysis.decode(new Snapshot(snapshot.identity(), missingGateTail));
+            String inD = partial.lines().filter(line -> line.startsWith("| InD | Gate |")).findFirst().orElseThrow();
+            assertTrue(inD.startsWith("| InD | Gate | unknown | "), partial);
+            assertTrue(inD.endsWith(" (raw 324) | unknown | unknown | -- | -- | unknown |"), partial);
+
+            var missingCompressorThreshold = new TreeMap<>(snapshot.blocks());
+            missingCompressorThreshold.remove(5);
+            partial = SnapshotAnalysis.decode(new Snapshot(snapshot.identity(), missingCompressorThreshold));
+            String out2 = partial.lines().filter(line -> line.startsWith("| Out2 | Compressor |")).findFirst().orElseThrow();
+            assertTrue(out2.startsWith("| Out2 | Compressor | unknown | "), partial);
+            assertTrue(out2.contains(" (raw 124) | "), partial);
+            assertTrue(out2.contains(" (raw 433) | "), partial);
+        }
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"4x4MINI V011", "4x4MINIPRO V0100"})
     void requiresAnExactMiniFirmwareBeforeInferringTheDumpRange(String firmware) {
         var transport = new MiniTransport(firmware, 30, 1);

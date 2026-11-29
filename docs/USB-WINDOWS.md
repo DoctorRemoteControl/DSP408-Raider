@@ -76,8 +76,11 @@ bands. The report shows their stored gain, frequency, filter type, per-band
 bypass, and the original editor's nominal Q. The stored output-wide PEQ bypass
 appears in a separate table. The original editor's menu calls raw type 3
 `Low Cut` and raw type 4 `High Cut`. The report uses `lp12` and `hp12`,
-respectively, following the editor graph and DSP coefficients. Firmware replay
-and synthetic USB tests cover the configuration layout and decoded fields.
+respectively, following the editor graph and DSP coefficients. The dynamics
+table shows the four input gates and four output compressors, including their
+stored disabled states. `Limit` is the highest compressor ratio setting.
+Firmware replay and synthetic USB tests cover the configuration layout and
+decoded fields.
 
 ## Capture evidence
 
