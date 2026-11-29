@@ -6007,7 +6007,21 @@
           "frequency_sent_for_all_sources": true,
           "constructor": "0x0040E780"
         },
-        "selector_editor_entry": "0x0040E6B0"
+        "selector_editor_entry": "0x0040E6B0",
+        "verified_v0104_lan_transaction": {
+          "firmware": "DSP408 V0104",
+          "firmware_sha256": "edaf4ffa42a00f0cb3583389471ecaf835c5ba716b7a60a33b3fdbafc2e0f8ca",
+          "ack_payload_hex": "01 00 01 01",
+          "read_command": "0x27",
+          "reply_command": "0x24",
+          "read_block_hex": "1C",
+          "read_data_bytes": 48,
+          "source_data_offset": 36,
+          "sine_selector_data_offset": 38,
+          "evidence": "All four sources and 31 selectors produced the firmware ACK and exact pair in the native readback. The other configuration bytes were unchanged in emulation.",
+          "source_only": "Read the stored sine selector before sending. Preserve a valid selector; analog input may reset an invalid selector to zero.",
+          "confirmation": "Match the addressed ACK and both full little-endian readback words. On uncertain success, reconnect without replaying the write."
+        }
       },
       "read": {
         "status": "observed_partial",

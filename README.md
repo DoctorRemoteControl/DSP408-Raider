@@ -117,6 +117,11 @@ The read-only profile checks all 29 block sizes, including the 48-byte final
 block. The original ARM firmware confirmed the field locations
 for every channel in emulation.
 
+DSP408 V0104 test-tone captures use a six-byte request payload with command
+`0x39`, source and sine selector. The original firmware returned the standard
+ACK and both stored words for all 124 combinations in emulation. Its catalog
+records the addressed readback from block `0x1C`.
+
 For FIR408 V0113P, gain, mute and delay positions are confirmed on all twelve
 channels. `plan` produces no payload for blocked or already unchanged fields.
 
