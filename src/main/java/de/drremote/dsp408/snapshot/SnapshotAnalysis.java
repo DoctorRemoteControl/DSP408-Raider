@@ -31,12 +31,12 @@ public final class SnapshotAnalysis {
         if (snapshot.identity().profile().equals("4x4MINI") || snapshot.identity().profile().equals("4x4MINIPRO")) {
             MiniReadback.append(report, snapshot.blockData());
             report.append("Raw block overview:\n");
+        } else if (SnapshotFrames.isDsp408V0104p(snapshot.identity())) {
+            report.append(Dsp408V0104Readback.describeV0104p(snapshot.blockData(), library))
+                    .append("Raw block overview:\n");
         } else {
             report.append(SnapshotParameters.describe(snapshot));
-            if (SnapshotFrames.isDsp408V0104p(snapshot.identity())) {
-                report.append(Dsp408V0104Readback.describeV0104p(snapshot.blockData(), library))
-                        .append("Raw block overview:\n");
-            } else if (ordinary) {
+            if (ordinary) {
                 report.append(Dsp408V0104Readback.describe(snapshot.blockData(), library))
                         .append("Raw block overview:\n");
             } else if (snapshot.identity().compactOutputCount() > 0) {

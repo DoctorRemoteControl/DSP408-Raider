@@ -263,6 +263,7 @@ class V0104SnapshotReadbackTest {
         assertTrue(report.contains("| InD | Gate | -50.0 dB (raw 80) | 5 ms (raw 4) | 100 ms (raw 99) | 121 ms (raw 120) |"), report);
         assertTrue(report.contains("| Out8 | Compressor | -6.5 dB (raw 167) | 15 ms (raw 14) | 207 ms (raw 206) |"), report);
         assertTrue(report.contains("| Out8 | Limiter | 3.5 dB (raw 187) | 17 ms (raw 16) | 307 ms (raw 306) |"), report);
+        assertFalse(report.contains("No confirmed parameter profile"), report);
         assertFalse(report.contains("Test tone source"), report);
         assertFalse(report.contains("## Matrix routing and gain"), report);
 
