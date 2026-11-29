@@ -6,6 +6,7 @@ import de.drremote.dsp408.dump.DumpFailedException;
 import de.drremote.dsp408.dump.ReadOnlySnapshotReader;
 import de.drremote.dsp408.protocol.DecodedFrame;
 import de.drremote.dsp408.protocol.DspFrameCodec;
+import de.drremote.dsp408.snapshot.Snapshot;
 import de.drremote.dsp408.snapshot.SnapshotAnalysis;
 import de.drremote.dsp408.snapshot.SnapshotFiles;
 import de.drremote.dsp408.usb.hid.DspUsbTransport;
@@ -23,6 +24,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -97,6 +99,7 @@ class UsbDspSessionTest {
         var buffer = ByteBuffer.wrap(transport.configuration).order(ByteOrder.LITTLE_ENDIAN);
         int[] inputGains = {0, 80, 81, 280};
         int[] outputGains = {400, 79, 81, 401};
+        int[] outputPhases = {0x0100, 0, 0x8000, 0x0002};
         int[] outputDelays = {48, 1, 96, 32641};
         for (int channel = 0; channel < 4; channel++) {
             int input = 34 + 24 * channel;
@@ -104,7 +107,7 @@ class UsbDspSessionTest {
             buffer.putShort(input + 2, (short) (channel % 2));
             int output = 178 + 74 * channel;
             buffer.putShort(output, (short) outputGains[channel]);
-            buffer.putShort(output + 2, (short) (channel == 0 ? 1 : channel == 3 ? 2 : 0));
+            buffer.putShort(output + 2, (short) outputPhases[channel]);
             buffer.putShort(output + 4, (short) outputDelays[channel]);
         }
         buffer.putShort(408, (short) 0x0086);
@@ -120,8 +123,13 @@ class UsbDspSessionTest {
             assertTrue(report.contains("| InD | 0.0 dB | OFF | inverted | — |"), report);
             assertTrue(report.contains("| Out1 | 12.0 dB | ON | inverted | 1.000 ms |"), report);
             assertTrue(report.contains("| Out2 | -20.5 dB | OFF | normal | 0.021 ms |"), report);
-            assertTrue(report.contains("| Out3 | -19.9 dB | OFF | normal | 2.000 ms |"), report);
-            assertTrue(report.contains("| Out4 | unknown | ON | unknown | unknown |"), report);
+            assertTrue(report.contains("| Out3 | -19.9 dB | OFF | inverted | 2.000 ms |"), report);
+            assertTrue(report.contains("| Out4 | unknown | ON | inverted | unknown |"), report);
+
+            var partialBlocks = new TreeMap<>(snapshot.blocks());
+            partialBlocks.remove(5);
+            String partial = SnapshotAnalysis.decode(new Snapshot(snapshot.identity(), partialBlocks));
+            assertTrue(partial.contains("| Out2 | unknown | OFF | unknown | unknown |"), partial);
         }
     }
 

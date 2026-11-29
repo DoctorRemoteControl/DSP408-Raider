@@ -34,11 +34,11 @@ final class MiniReadback {
         String level = gain.isPresent() && gain.getAsInt() <= ParameterKind.GAIN.rawMaximum()
                 ? ParameterKind.GAIN.format(ParameterKind.GAIN.rawToValue(gain.getAsInt())) : UNKNOWN;
         String mute = mutes.isPresent() ? ParameterKind.MUTE.format((mutes.getAsInt() >> index) & 1) : UNKNOWN;
-        String polarity = switch (word(data, gainAddress + 2).orElse(-1)) {
-            case 0 -> "normal";
-            case 1 -> "inverted";
-            default -> UNKNOWN;
-        };
+        var phase = word(data, gainAddress + 2);
+        String polarity = UNKNOWN;
+        if (phase.isPresent()) {
+            polarity = phase.getAsInt() == 0 ? "normal" : "inverted";
+        }
         String delay = "—";
         if (output) {
             var raw = word(data, gainAddress + 4);
