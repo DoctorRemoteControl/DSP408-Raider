@@ -7,6 +7,13 @@ comparing snapshots. Raider also checks and runs DSPD scripts and can plan or
 apply confirmed gain, mute and delay changes. Decoding depends on the model and
 firmware identified in the snapshot or capture. [Firmware and evidence](docs/CLI.md#check-analyze-and-plan-offline)
 
+**Mini and Mini Pro over USB.** For `4x4MINI V010` and `4x4MINIPRO V010`,
+start with [direct USB reads](#read-or-capture-a-live-device). Raider can save
+all ten configuration blocks and decode the settings, preset name and link
+groups. It can also label observed preset requests and replies in
+[saved traffic](docs/USB-CAPTURE.md#mini-presets). Raider's checked USB `apply`
+covers FIR408 V0113P Out8 gain on Linux. [Checked application](docs/EXECUTION.md#apply-a-change-request)
+
 ## Quick start without a DSP
 
 Use JDK 21, Maven, Git and Bash for the standalone build. A Maven repository
@@ -46,19 +53,21 @@ examples run offline. The `plan` command previews changes to that snapshot.
 ## Read or capture a live device
 
 For a DSP connected directly over USB on Linux or Windows, start with discovery
-and identity, then save a configuration snapshot.
+and identity, then save and decode a configuration snapshot.
 
 ```sh
 java -jar target/dsp-raider.jar usb-devices
 java -jar target/dsp-raider.jar identify --transport usb
 java -jar target/dsp-raider.jar dump --transport usb --out snapshot.json
+java -jar target/dsp-raider.jar decode --in snapshot.json
 ```
 
 With multiple devices, pass the Linux HID path or Windows `selector` from
 `usb-devices` as `--usb-device`. Linux hardware tests verified configuration
 reads on DSP408 V0104 and FIR408 V0113P. Windows CI verifies native library
 loading and HID enumeration. A physical DSP exchange on Windows remains
-unverified. [Windows USB guide](docs/USB-WINDOWS.md#read-the-device-with-raider)
+unverified. Firmware replay and synthetic USB tests cover the Mini and Mini Pro
+dump layout and decoded fields. [USB guide and Mini readback](docs/USB-WINDOWS.md#read-the-device-with-raider)
 
 For a networked DSP, start the proxy with both JSON listeners enabled. Raider's
 default addresses are `127.0.0.1:19081` for stream and `127.0.0.1:19082` for
