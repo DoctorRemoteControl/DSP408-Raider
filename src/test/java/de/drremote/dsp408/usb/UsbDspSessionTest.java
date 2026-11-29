@@ -134,6 +134,64 @@ class UsbDspSessionTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"4x4MINI V010", "4x4MINIPRO V010"})
+    void decodesMiniChannelNamesAndPhysicalRouting(String firmware) throws Exception {
+        var transport = new MiniTransport(firmware, 30, 1);
+        var buffer = ByteBuffer.wrap(transport.configuration).order(ByteOrder.LITTLE_ENDIAN);
+        String[] inputNames = {"Mix-left", " A\"\\B123", "A|<B>&**", "\0\0\0\0\0\0\0\0"};
+        byte[][] outputNames = {
+                "Front-L1".getBytes(StandardCharsets.US_ASCII),
+                "Late    ".getBytes(StandardCharsets.US_ASCII),
+                {'F', 'i', 'l', 'l', 0, 'L', 'e', 'f'},
+                {'D', (byte) 0xe9, 0x1b, '\r', 'L', 'R', '0', '4'}
+        };
+        int[] routes = {0xA001, 0x100A, 0x2000, 0xF006};
+        for (int channel = 0; channel < 4; channel++) {
+            buffer.put(16 + 24 * channel, inputNames[channel].getBytes(StandardCharsets.US_ASCII));
+            buffer.put(112 + 74 * channel, outputNames[channel]);
+            buffer.putShort(120 + 74 * channel, (short) routes[channel]);
+        }
+
+        try (var session = new UsbDspSession(Optional.empty(), selector -> transport)) {
+            var dump = new ReadOnlySnapshotReader().dump(session, null);
+            var snapshot = SnapshotFiles.read(new ObjectMapper().readTree(dump.toJson()));
+            String report = SnapshotAnalysis.decode(snapshot);
+            assertTrue(report.contains("""
+                    ## Channel names
+
+                    | Channel | Name |
+                    | --- | --- |
+                    | InA | Mix-left |
+                    | InB | &#32;A"&#92;B123 |
+                    | InC | A&#124;&#60;B&#62;&#38;&#42;&#42; |
+                    | InD |  |
+                    | Out1 | Front-L1 |
+                    | Out2 | Late&#32;&#32;&#32;&#32; |
+                    | Out3 | Fill |
+                    | Out4 | D???LR04 |
+                    """), report);
+            assertTrue(report.contains("""
+                    ## Routing
+
+                    | Output | InA | InB | InC | InD |
+                    | --- | --- | --- | --- | --- |
+                    | Out1 | ON | OFF | OFF | OFF |
+                    | Out2 | OFF | ON | OFF | ON |
+                    | Out3 | OFF | OFF | OFF | OFF |
+                    | Out4 | OFF | ON | ON | OFF |
+                    """), report);
+
+            var partialBlocks = new TreeMap<>(snapshot.blocks());
+            partialBlocks.remove(3);
+            String partial = SnapshotAnalysis.decode(new Snapshot(snapshot.identity(), partialBlocks));
+            assertTrue(partial.contains("| Out2 | unknown |\n"), partial);
+            assertTrue(partial.contains("| Out2 | unknown | unknown | unknown | unknown |\n"), partial);
+            assertTrue(partial.contains("| Out1 | Front-L1 |"), partial);
+            assertTrue(partial.contains("| Out1 | ON | OFF | OFF | OFF |"), partial);
+        }
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"4x4MINI V011", "4x4MINIPRO V0100"})
     void requiresAnExactMiniFirmwareBeforeInferringTheDumpRange(String firmware) {
         var transport = new MiniTransport(firmware, 30, 1);
