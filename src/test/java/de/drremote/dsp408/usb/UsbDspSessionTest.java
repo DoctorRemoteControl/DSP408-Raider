@@ -192,6 +192,57 @@ class UsbDspSessionTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"4x4MINI V010", "4x4MINIPRO V010"})
+    void decodesMiniOutputCrossoverAndDistinguishesMissingFields(String firmware) throws Exception {
+        var transport = new MiniTransport(firmware, 30, 1);
+        var buffer = ByteBuffer.wrap(transport.configuration).order(ByteOrder.LITTLE_ENDIAN);
+        int[] highPassFrequencies = {0, 170, 300, 301};
+        int[] lowPassFrequencies = {300, 100, 210, 65535};
+        int[] highPassModes = {0, 3, 11, 8};
+        int[] lowPassModes = {1, 5, 10, 255};
+        for (int output = 0; output < 4; output++) {
+            int address = 122 + 74 * output;
+            buffer.putShort(address, (short) highPassFrequencies[output]);
+            buffer.putShort(address + 2, (short) lowPassFrequencies[output]);
+            buffer.put(address + 4, (byte) highPassModes[output]);
+            buffer.put(address + 5, (byte) lowPassModes[output]);
+        }
+
+        try (var session = new UsbDspSession(Optional.empty(), selector -> transport)) {
+            var dump = new ReadOnlySnapshotReader().dump(session, null);
+            var snapshot = SnapshotFiles.read(new ObjectMapper().readTree(dump.toJson()));
+            String report = SnapshotAnalysis.decode(snapshot);
+            assertTrue(report.contains("""
+                    ## Crossover
+
+                    | Channel | Filter | Frequency | State | Slope | Raw frequency | Raw mode |
+                    | --- | --- | --- | --- | --- | --- | --- |
+                    | Out1 | High-pass | 19.7 Hz | bypass | -- | 0x0000 | 0x00 |
+                    | Out1 | Low-pass | 20.16 kHz | active | BW -6 | 0x012C | 0x01 |
+                    | Out2 | High-pass | 1.00 kHz | active | BW -12 | 0x00AA | 0x03 |
+                    | Out2 | Low-pass | 198.4 Hz | active | LR -12 | 0x0064 | 0x05 |
+                    | Out3 | High-pass | 20.16 kHz | unknown | -- | 0x012C | 0x0B |
+                    | Out3 | Low-pass | 2.52 kHz | active | LR -24 | 0x00D2 | 0x0A |
+                    | Out4 | High-pass | unknown | active | BW -24 | 0x012D | 0x08 |
+                    | Out4 | Low-pass | unknown | unknown | -- | 0xFFFF | 0xFF |
+                    """), report);
+            assertFalse(report.contains("| InA | High-pass |"), report);
+
+            var withoutFrequencies = new TreeMap<>(snapshot.blocks());
+            withoutFrequencies.remove(3);
+            String partial = SnapshotAnalysis.decode(new Snapshot(snapshot.identity(), withoutFrequencies));
+            assertTrue(partial.contains("| Out2 | High-pass | unknown | active | BW -12 | -- | 0x03 |"), partial);
+            assertTrue(partial.contains("| Out2 | Low-pass | unknown | active | LR -12 | -- | 0x05 |"), partial);
+
+            var withoutModes = new TreeMap<>(snapshot.blocks());
+            withoutModes.remove(4);
+            partial = SnapshotAnalysis.decode(new Snapshot(snapshot.identity(), withoutModes));
+            assertTrue(partial.contains("| Out2 | High-pass | 1.00 kHz | unknown | -- | 0x00AA | -- |"), partial);
+            assertTrue(partial.contains("| Out2 | Low-pass | 198.4 Hz | unknown | -- | 0x0064 | -- |"), partial);
+        }
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"4x4MINI V011", "4x4MINIPRO V0100"})
     void requiresAnExactMiniFirmwareBeforeInferringTheDumpRange(String firmware) {
         var transport = new MiniTransport(firmware, 30, 1);

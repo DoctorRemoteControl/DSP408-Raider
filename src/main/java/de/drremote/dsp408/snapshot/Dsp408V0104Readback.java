@@ -98,7 +98,7 @@ final class Dsp408V0104Readback {
         return new Field(location, location.raw(data));
     }
 
-    private static JsonNode loadClassicCatalog(Path library) throws IOException {
+    static JsonNode loadClassicCatalog(Path library) throws IOException {
         JsonNode catalog = loadCatalog(library);
         if (catalog == null || !"DSP408 V0104".equalsIgnoreCase(catalog.at("/device/protocol_version_observed").asText())) {
             throw new IOException("Field library does not describe DSP408 V0104");

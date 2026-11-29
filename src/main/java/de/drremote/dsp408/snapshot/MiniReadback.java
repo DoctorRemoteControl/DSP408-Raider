@@ -1,19 +1,22 @@
 package de.drremote.dsp408.snapshot;
 
 import de.drremote.dsp408.parameters.BlockData;
+import de.drremote.dsp408.parameters.FilterCatalog;
 import de.drremote.dsp408.parameters.ParameterKind;
 import de.drremote.dsp408.parameters.ReadLocation;
 
+import java.io.IOException;
 import java.util.Locale;
 import java.util.OptionalInt;
 
 /** Read-only configuration fields observed in the two Mini profiles. */
 final class MiniReadback {
     private static final String UNKNOWN = "unknown";
+    private static final int CROSSOVER_MODE_RAW_MAX = 10;
 
     private MiniReadback() { }
 
-    static void append(StringBuilder report, BlockData data) {
+    static void append(StringBuilder report, BlockData data) throws IOException {
         report.append("## Channel settings\n\n")
                 .append("| Channel | Gain | Mute | Polarity | Delay |\n")
                 .append("| --- | --- | --- | --- | --- |\n");
@@ -28,6 +31,7 @@ final class MiniReadback {
         report.append('\n');
         appendChannelNames(report, data);
         appendRouting(report, data);
+        appendCrossover(report, data);
     }
 
     private static void appendChannel(StringBuilder report, BlockData data, String channel, int gainAddress,
@@ -112,6 +116,43 @@ final class MiniReadback {
             report.append('\n');
         }
         report.append('\n');
+    }
+
+    private static void appendCrossover(StringBuilder report, BlockData data) throws IOException {
+        var filters = new FilterCatalog(Dsp408V0104Readback.loadClassicCatalog(null));
+        report.append("## Crossover\n\n")
+                .append("| Channel | Filter | Frequency | State | Slope | Raw frequency | Raw mode |\n")
+                .append("| --- | --- | --- | --- | --- | --- | --- |\n");
+        for (int index = 0; index < 4; index++) {
+            int address = 122 + 74 * index;
+            String channel = "Out" + (index + 1);
+            appendFilter(report, filters, channel, "High-pass", word(data, address), readByte(data, address + 4));
+            appendFilter(report, filters, channel, "Low-pass", word(data, address + 2), readByte(data, address + 5));
+        }
+        report.append('\n');
+    }
+
+    private static void appendFilter(StringBuilder report, FilterCatalog filters, String channel, String pass,
+                                     OptionalInt frequency, OptionalInt mode) {
+        int rawFrequency = frequency.orElse(-1);
+        String displayFrequency = rawFrequency >= 0 && rawFrequency <= FilterCatalog.FREQUENCY_RAW_MAX
+                ? FilterCatalog.formatFrequency(filters.v0104FrequencyHz(rawFrequency)) : UNKNOWN;
+        int rawMode = mode.orElse(-1);
+        String state = UNKNOWN;
+        String slope = "--";
+        if (rawMode == 0) {
+            state = "bypass";
+        } else if (rawMode >= 1 && rawMode <= CROSSOVER_MODE_RAW_MAX) {
+            state = "active";
+            slope = filters.crossoverSlopeByRaw(rawMode);
+        }
+        report.append("| %s | %s | %s | %s | %s | %s | %s |\n".formatted(channel, pass, displayFrequency,
+                state, slope, frequency.isPresent() ? "0x%04X".formatted(rawFrequency) : "--",
+                mode.isPresent() ? "0x%02X".formatted(rawMode) : "--"));
+    }
+
+    private static OptionalInt readByte(BlockData data, int offset) {
+        return data.byteAt(offset / 50, offset % 50);
     }
 
     private static OptionalInt word(BlockData data, int offset) {
