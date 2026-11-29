@@ -6482,8 +6482,13 @@
       },
     "linking": {
       "ui": {
-        "scope": ["input_link", "output_link"],
-        "fields": ["link_state"]
+        "scope": [
+          "input_link",
+          "output_link"
+        ],
+        "fields": [
+          "link_state"
+        ]
       },
       "write": {
         "status": "decoded_from_editor_v1_05",
@@ -6496,7 +6501,13 @@
           "status": "verified_in_v0104_firmware_emulation",
           "ack_payload": "01 00 01 01",
           "readback": "Command 0x27 confirms the group leader mask and zero follower rows after linking, or one self bit per channel after unlinking.",
-          "crossover_effect_ref": "/parameters/crossover/v0104_linked_writes"
+          "crossover_effect_ref": "/parameters/crossover/v0104_linked_writes",
+          "expansion_effect": "Expanding a leader row to include a tested new member also copies source channel settings to that member. The full configuration matched the editor sequence with an explicit 0x2A first.",
+          "dissolution_effect": "Restoring each tested row's self bit preserved the copied settings. It did not restore the member's pre-link settings.",
+          "completion": "0x12 returned the same ACK after linking and after unlinking. The complete configuration was then read through addressed 0x27 replies.",
+          "evidence_paths": [
+            "Archiv/DSP408/dsp408-link-groups-20261129/verify_group_transactions.py"
+          ]
         },
         "editor_entries": [
           "0x00450FC4",
@@ -6604,7 +6615,10 @@
     "copy_channel": {
       "ui": {
         "scope": "channel_copy_operation",
-        "fields": ["source_channel", "target_channel"]
+        "fields": [
+          "source_channel",
+          "target_channel"
+        ]
       },
       "write": {
         "status": "decoded_from_editor_v1_05",
@@ -6619,7 +6633,15 @@
           "0x00454778",
           "0x00415FF0",
           "0x00422918"
-        ]
+        ],
+        "v0104_firmware_emulation": {
+          "status": "verified_in_v0104_firmware_emulation",
+          "ack_payload": "01 00 01 01",
+          "readback": "The tested same-direction copies transferred channel settings and preserved all link words. See parameters.linking.write for the matching automatic copy on group expansion.",
+          "evidence_paths": [
+            "Archiv/DSP408/dsp408-link-groups-20261129/verify_group_transactions.py"
+          ]
+        }
       },
       "read": {
         "status": "not_applicable"

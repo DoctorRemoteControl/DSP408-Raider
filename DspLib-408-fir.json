@@ -10322,10 +10322,23 @@
             "Completion 0x440120 sends 0x12. State 6 in 0x404EDA leads to a 0x22 request."
           ]
         },
-        "note": "The editor writes the channel's terminal mask locally and queues its low byte. Controlled device write and ACK evidence remain open.",
+        "note": "The editor writes the row mask and queues its low byte. The V0115P firmware accepts and confirms the tested writes in emulation. A physical group write remains unverified.",
         "evidence_paths": [
           "Archiv/DSP408/fir408-editor-v112-static-analysis-20261127/FIR408-v112-static-analysis.zip, 0x479B64 calls 0x43BD6C and 0x47DC40; x86 0x47DC9B through 0x47DCB8 passes mask, channel and 0x3B to 0x40C10C."
-        ]
+        ],
+        "v0115p_firmware_emulation": {
+          "status": "verified_in_v0115p_firmware_emulation",
+          "ack_payload": "01 00 01 01",
+          "readback": "Command 0x27 confirms the group leader mask and zero follower rows after linking, or one self bit per channel after unlinking.",
+          "expansion_effect": "Expanding a leader row to include a tested new member also copies source channel settings to that member. The full configuration matched the editor sequence with an explicit 0x2A first.",
+          "dissolution_effect": "Restoring each tested row's self bit preserved the copied settings. It did not restore the member's pre-link settings.",
+          "completion": "0x12 returned the same ACK after linking and after unlinking. The complete configuration was then read through addressed 0x27 replies.",
+          "evidence_paths": [
+            "Archiv/DSP408/dsp408-link-groups-20261129/verify_group_transactions.py",
+            "Archiv/DSP408/dsp408-link-groups-20261129/verify_fir_flash_copy.py"
+          ],
+          "coefficient_copy": "The original firmware copied 256 input or 512 output coefficient words bit for bit with modeled flash drivers. The tested group dissolution left coefficient storage unchanged."
+        }
       },
       "read": {
         "status": "observed_in_fir408_dump_and_confirmed_in_editor_v112",
@@ -10435,7 +10448,11 @@
         "evidence_paths": [
           "src/test/resources/live/fir408-editor-startup-20260506.hex",
           "Archiv/DSP408/fir408-editor-v112-static-analysis-20261127/FIR408-v112-static-analysis.zip, 0x42414C reads the terminal mask and Link dialog 0x479B64 uses it via 0x42F7D0."
-        ]
+        ],
+        "firmware_evidence": {
+          "FIR408 V0113P": "Physical USB snapshot, twelve independent channels.",
+          "FIR408 V0115P": "Original firmware emulation, independently linked input and output banks."
+        }
       }
     },
     "copy_channel": {
@@ -10472,7 +10489,7 @@
             "peq_bypass_mask_base_offset": 1436,
             "fir_filename_base_offset": 1460,
             "fir_filename_bytes_per_channel": 8,
-            "note": "In offline mode the editor copies these local record ranges, selected flag bits and the stored FIR name and coefficients. These are editor memory operations. The device effect of 0x2A remains to be checked separately."
+            "note": "In offline mode the editor copies these local record ranges, selected flag bits and the stored FIR name and coefficients. The separate V0115P firmware evidence describes the device command."
           },
           "evidence": [
             "Archiv/DSP408/fir408-editor-v112-static-analysis-20261127/FIR408-v112-static-analysis.zip",
@@ -10485,11 +10502,21 @@
         "evidence_paths": [
           "Archiv/DSP408/fir408-editor-v112-static-analysis-20261127/FIR408-v112-static-analysis.zip, Copy dialog 0x49B1A4, connected copy path 0x43FCB8, and two-byte argument constructor 0x40C10C.",
           "Archiv/DSP408/fir408-editor-v112-static-analysis-20261127/FIR408-v112-static-analysis.zip, x86 0x43FE73 sets copy state 6 and 0x404EDA dispatches its positive ACK."
-        ]
+        ],
+        "v0115p_firmware_emulation": {
+          "status": "verified_in_v0115p_firmware_emulation",
+          "ack_payload": "01 00 01 01",
+          "readback": "The tested same-direction copies transferred channel settings and preserved all link words. See parameters.linking.write for the matching automatic copy on group expansion.",
+          "evidence_paths": [
+            "Archiv/DSP408/dsp408-link-groups-20261129/verify_group_transactions.py",
+            "Archiv/DSP408/dsp408-link-groups-20261129/verify_fir_flash_copy.py"
+          ],
+          "coefficient_copy": "The original firmware copied 256 input or 512 output coefficient words bit for bit with modeled flash drivers. The tested group dissolution left coefficient storage unchanged."
+        }
       },
       "read": {
-        "status": "unknown_fir408_copy_readback",
-        "note": "The editor starts a refresh through 0x22 after the Copy dialog receives its positive reply. Comparing the target configuration and FIR data requires a device capture."
+        "status": "verified_settings_and_modeled_coefficient_flash_in_fir408_v0115p_emulation",
+        "note": "The editor starts a refresh through 0x22 after the Copy dialog receives its positive reply. The emulated same-direction 0x2A copies were verified against full 0x27 settings and modeled flash. Physical readback of a group edit remains unverified."
       }
     },
     "input_compressor": {
