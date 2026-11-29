@@ -2857,6 +2857,14 @@
         "bypass": {"field": "threshold", "equals_raw": 220},
         "fixed_dsp_ratio_index": 15
       },
+      "test_tone": {
+        "block": 28, "data_bytes": 48, "source_data_offset": 36, "sine_selector_data_offset": 38,
+        "encoding": "u16le",
+        "source_enum_ref": "test_tone_sources",
+        "sine_frequency_model": "test_tone_sine_frequency",
+        "read_model_ref": "#/parameters/test_tone_generator/read",
+        "status": "all_124_source_selector_pairs_verified_in_firmware_emulation"
+      },
       "dynamics_word_encoding": "u16le",
       "dynamics_value_models_ref": "#/parameters/compact_dynamics",
       "verification": "The factory configuration equals DSP408 V0104 byte for byte. Executing every crossover and dynamics setter in emulation confirmed storage positions, including Out2 crossover and InD gate across block boundaries. Addressed reads returned all 29 blocks and rejected block 0x1D without changing configuration."

@@ -112,8 +112,9 @@ mute and delay changes on the supported firmware listed above.
 
 For **DSP408 V0104P**, `dump` and `decode` report both crossover filters
 for all twelve channels, the four input gates, and the eight output compressors
-and limiters. The read-only profile checks all 29 block sizes, including the
-48-byte final block. The original ARM firmware confirmed the field locations
+and limiters. They also report the stored test-tone source and sine frequency.
+The read-only profile checks all 29 block sizes, including the 48-byte final
+block. The original ARM firmware confirmed the field locations
 for every channel in emulation.
 
 For FIR408 V0113P, gain, mute and delay positions are confirmed on all twelve

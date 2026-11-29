@@ -243,7 +243,7 @@ class V0104SnapshotReadbackTest {
                 + "0x02+0x26/2 | unknown |"), report);
     }
 
-    @Test void dsp408V0104pReportsOnlyConfirmedCrossoversAndDynamics() throws IOException {
+    @Test void dsp408V0104pReportsOnlyConfirmedSettings() throws IOException {
         var identity = new DeviceIdentity("DSP408", "DSP408 V0104P", 0x1C);
         var blocks = new TreeMap<>(reference().blocks());
         setWord(blocks, 13, 48, 170);
@@ -257,6 +257,8 @@ class V0104SnapshotReadbackTest {
             int[] output = {8, 14, 206, 10, 167, 16, 306, 11, 187};
             setWord(blocks, 27, 32 + index * 2, output[index]);
         }
+        setWord(blocks, 28, 36, 3);
+        setWord(blocks, 28, 38, 17);
         String report = SnapshotAnalysis.decode(new Snapshot(identity, blocks));
         assertTrue(report.contains("| Out2 | High-pass | 1.00 kHz | active |"), report);
         assertTrue(report.contains("| Out2 | Low-pass | 2.00 kHz | active |"), report);
@@ -264,7 +266,13 @@ class V0104SnapshotReadbackTest {
         assertTrue(report.contains("| Out8 | Compressor | -6.5 dB (raw 167) | 15 ms (raw 14) | 207 ms (raw 206) |"), report);
         assertTrue(report.contains("| Out8 | Limiter | 3.5 dB (raw 187) | 17 ms (raw 16) | 307 ms (raw 306) |"), report);
         assertFalse(report.contains("No confirmed parameter profile"), report);
-        assertFalse(report.contains("Test tone source"), report);
+        assertTrue(report.contains("| Test tone source | SINE | 0x0003 | 0x1C+0x24/2 |"), report);
+        assertTrue(report.contains("| Stored test tone sine frequency | 1KHz | 0x0011 | 0x1C+0x26/2 |"), report);
+        setWord(blocks, 28, 36, 0x0103);
+        setWord(blocks, 28, 38, 0x0111);
+        String invalid = SnapshotAnalysis.decode(new Snapshot(identity, blocks));
+        assertTrue(invalid.contains("| Test tone source | invalid | 0x0103 |"), invalid);
+        assertTrue(invalid.contains("| Stored test tone sine frequency | invalid | 0x0111 |"), invalid);
         assertFalse(report.contains("## Matrix routing and gain"), report);
 
         byte[] wrongTail = java.util.Arrays.copyOf(blocks.get(28).payload(), 55);

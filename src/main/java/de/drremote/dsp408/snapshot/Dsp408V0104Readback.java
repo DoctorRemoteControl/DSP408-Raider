@@ -59,9 +59,11 @@ final class Dsp408V0104Readback {
 
     static String describeV0104p(BlockData data, Path library) throws IOException {
         JsonNode catalog = loadClassicCatalog(library);
-        var report = new StringBuilder("Stored crossover and dynamics settings (read-only).\n");
+        var report = new StringBuilder("Stored settings (read-only).\n");
         appendCrossover(report, data, catalog);
         DynamicsReadback.appendDsp408(report, data, catalog);
+        appendTestToneHeading(report);
+        appendTestTone(report, data, catalog);
         return report.append('\n').toString();
     }
 
@@ -137,11 +139,15 @@ final class Dsp408V0104Readback {
                 || sourceAt < 0 || sourceAt > size - 4 || selectorAt != sourceAt + 2) {
             throw new IOException("Invalid compact test-tone read position for " + identity.version());
         }
+        appendTestToneHeading(report);
+        appendTestToneRows(report, new TestToneCatalog(catalog), readCompactField(data, block * 50 + sourceAt, 2),
+                readCompactField(data, block * 50 + selectorAt, 2));
+    }
+
+    private static void appendTestToneHeading(StringBuilder report) {
         report.append("\n## Test tone\n\n")
                 .append("| Setting | Value | Raw word | Read position |\n")
                 .append("| --- | --- | --- | --- |\n");
-        appendTestToneRows(report, new TestToneCatalog(catalog), readCompactField(data, block * 50 + sourceAt, 2),
-                readCompactField(data, block * 50 + selectorAt, 2));
     }
 
     private static void appendTestToneRows(StringBuilder report, TestToneCatalog labels, Field source, Field frequency) {
