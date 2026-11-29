@@ -71,8 +71,13 @@ at the first NUL byte and display unsupported bytes as `?`. The four outputs
 have high-pass and low-pass crossover settings. The report retains stored
 frequencies in bypass and shows the active slope for modes 1–10. It retains
 raw values when a frequency or mode falls outside the verified range and
-marks the corresponding field unknown. Firmware replay and synthetic USB
-tests cover the configuration layout and decoded fields.
+marks the corresponding field unknown. Each output has seven parametric EQ
+bands. The report shows their stored gain, frequency, filter type, per-band
+bypass, and the original editor's nominal Q. The stored output-wide PEQ bypass
+appears in a separate table. The original editor's menu calls raw type 3
+`Low Cut` and raw type 4 `High Cut`. The report uses `lp12` and `hp12`,
+respectively, following the editor graph and DSP coefficients. Firmware replay
+and synthetic USB tests cover the configuration layout and decoded fields.
 
 ## Capture evidence
 

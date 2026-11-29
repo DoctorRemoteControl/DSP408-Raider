@@ -31,7 +31,9 @@ final class MiniReadback {
         report.append('\n');
         appendChannelNames(report, data);
         appendRouting(report, data);
-        appendCrossover(report, data);
+        var filters = new FilterCatalog(Dsp408V0104Readback.loadClassicCatalog(null));
+        appendCrossover(report, data, filters);
+        MiniPeqReadback.append(report, data, filters);
     }
 
     private static void appendChannel(StringBuilder report, BlockData data, String channel, int gainAddress,
@@ -118,8 +120,7 @@ final class MiniReadback {
         report.append('\n');
     }
 
-    private static void appendCrossover(StringBuilder report, BlockData data) throws IOException {
-        var filters = new FilterCatalog(Dsp408V0104Readback.loadClassicCatalog(null));
+    private static void appendCrossover(StringBuilder report, BlockData data, FilterCatalog filters) {
         report.append("## Crossover\n\n")
                 .append("| Channel | Filter | Frequency | State | Slope | Raw frequency | Raw mode |\n")
                 .append("| --- | --- | --- | --- | --- | --- | --- |\n");

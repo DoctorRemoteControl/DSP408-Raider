@@ -243,6 +243,101 @@ class UsbDspSessionTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"4x4MINI V010", "4x4MINIPRO V010"})
+    void decodesSevenMiniOutputPeqBandsWithIndependentBypassStates(String firmware) throws Exception {
+        var transport = new MiniTransport(firmware, 30, 1);
+        var buffer = ByteBuffer.wrap(transport.configuration).order(ByteOrder.LITTLE_ENDIAN);
+        int[] bandMasks = {0xFF08, 0x0082, 0x8000, 0x0041};
+        for (int output = 0; output < 4; output++) {
+            buffer.putShort(412 + 2 * output, (short) bandMasks[output]);
+            for (int band = 0; band < 7; band++) {
+                int ordinal = output * 7 + band;
+                int address = 128 + 74 * output + 6 * band;
+                buffer.putShort(address, (short) (100 + ordinal));
+                buffer.putShort(address + 2, (short) (170 + ordinal));
+                buffer.put(address + 4, (byte) ordinal);
+                buffer.put(address + 5, (byte) (ordinal % 3));
+            }
+        }
+        buffer.putShort(428, (short) 0xC00A);
+
+        try (var session = new UsbDspSession(Optional.empty(), selector -> transport)) {
+            var dump = new ReadOnlySnapshotReader().dump(session, null);
+            var snapshot = SnapshotFiles.read(new ObjectMapper().readTree(dump.toJson()));
+            String report = SnapshotAnalysis.decode(snapshot);
+            assertTrue(report.contains("""
+                    ## Parametric EQ
+
+                    | Channel | Band | Gain | Frequency | Q | Type | Band state | Raw gain | Raw frequency | Raw Q | Raw type | Band mask |
+                    """), report);
+            long rows = report.lines().filter(line -> line.matches("\\| Out[1-4] \\| PEQ[1-7] \\| .*")).count();
+            assertEquals(28, rows, report);
+            assertFalse(report.contains("| Out1 | PEQ8 |"), report);
+            assertFalse(report.contains("| InA | PEQ1 |"), report);
+            assertTrue(report.contains("| bypass | 0x0067 | 0x00AD | 0x03 | 0x00 | 0xFF08 |"), report);
+            assertTrue(report.contains("| active | 0x006B | 0x00B1 | 0x07 | 0x01 | 0x0082 |"), report);
+            assertTrue(report.contains("| bypass | 0x007F | 0x00C5 | 0x1B | 0x00 | 0x0041 |"), report);
+            assertTrue(report.contains("""
+                    ## Global PEQ bypass
+
+                    | Channel | State | Bank mask |
+                    | --- | --- | --- |
+                    | Out1 | active | 0xC00A |
+                    | Out2 | bypass | 0xC00A |
+                    | Out3 | active | 0xC00A |
+                    | Out4 | bypass | 0xC00A |
+                    """), report);
+
+            var missingBandTail = new TreeMap<>(snapshot.blocks());
+            missingBandTail.remove(3);
+            String partial = SnapshotAnalysis.decode(new Snapshot(snapshot.identity(), missingBandTail));
+            assertTrue(partial.contains("| unknown | unknown | bypass | 0x0067 | 0x00AD | -- | -- | 0xFF08 |"), partial);
+
+            var missingMasks = new TreeMap<>(snapshot.blocks());
+            missingMasks.remove(8);
+            partial = SnapshotAnalysis.decode(new Snapshot(snapshot.identity(), missingMasks));
+            assertTrue(partial.contains("| unknown | 0x0067 | 0x00AD | 0x03 | 0x00 | -- |"), partial);
+            assertTrue(partial.contains("| Out4 | unknown | -- |"), partial);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"4x4MINI V010", "4x4MINIPRO V010"})
+    void usesTheMiniEditorPeqScalesAndKeepsUnknownRawValues(String firmware) throws Exception {
+        var transport = new MiniTransport(firmware, 30, 1);
+        var buffer = ByteBuffer.wrap(transport.configuration).order(ByteOrder.LITTLE_ENDIAN);
+        int[] gains = {0, 240, 241, 120, 65535, 239, 1, 100, 200, 180};
+        int[] frequencies = {0, 300, 301, 170, 65535, 100, 290, 0, 170, 300};
+        int[] qSelectors = {0, 16, 20, 21, 35, 61, 62, 100, 101, 255};
+        int[] types = {0, 1, 2, 3, 4, 5, 6, 7, 255, 0};
+        for (int ordinal = 0; ordinal < qSelectors.length; ordinal++) {
+            int address = 128 + 74 * (ordinal / 7) + 6 * (ordinal % 7);
+            buffer.putShort(address, (short) gains[ordinal]);
+            buffer.putShort(address + 2, (short) frequencies[ordinal]);
+            buffer.put(address + 4, (byte) qSelectors[ordinal]);
+            buffer.put(address + 5, (byte) types[ordinal]);
+        }
+
+        try (var session = new UsbDspSession(Optional.empty(), selector -> transport)) {
+            var dump = new ReadOnlySnapshotReader().dump(session, null);
+            var snapshot = SnapshotFiles.read(new ObjectMapper().readTree(dump.toJson()));
+            String report = SnapshotAnalysis.decode(snapshot);
+            assertTrue(report.contains("| Out1 | PEQ1 | -12.0 dB | 19.7 Hz | 0.40 | peak |"), report);
+            assertTrue(report.contains("| Out1 | PEQ2 | 12.0 dB | 20.16 kHz | 1.00 | low-shelf |"), report);
+            assertTrue(report.contains("| Out1 | PEQ3 | unknown | unknown | 1.26 | high-shelf |"), report);
+            assertTrue(report.contains("| Out1 | PEQ4 | 0.0 dB | 1.00 kHz | 1.30 | lp12 |"), report);
+            assertTrue(report.contains("| Out1 | PEQ5 | unknown | unknown | 3.00 | hp12 |"), report);
+            assertTrue(report.contains("| Out1 | PEQ6 | 11.9 dB | 198.4 Hz | 13.50 | allpass1 |"), report);
+            assertTrue(report.contains("| Out1 | PEQ7 | -11.9 dB | 16.00 kHz | 14.00 | allpass2 |"), report);
+            assertTrue(report.contains("| Out2 | PEQ1 | -2.0 dB | 19.7 Hz | 128.00 | unknown |"), report);
+            assertTrue(report.contains("| Out2 | PEQ2 | 8.0 dB | 1.00 kHz | unknown | unknown |"), report);
+            assertTrue(report.contains("| Out2 | PEQ3 | 6.0 dB | 20.16 kHz | unknown | peak |"), report);
+            assertTrue(report.contains("| 0x00F1 | 0x012D | 0x14 | 0x02 |"), report);
+            assertTrue(report.contains("| 0x00C8 | 0x00AA | 0x65 | 0xFF |"), report);
+        }
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"4x4MINI V011", "4x4MINIPRO V0100"})
     void requiresAnExactMiniFirmwareBeforeInferringTheDumpRange(String firmware) {
         var transport = new MiniTransport(firmware, 30, 1);
