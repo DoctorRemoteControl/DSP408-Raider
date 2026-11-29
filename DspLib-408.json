@@ -3033,6 +3033,7 @@
         "input_stride_bytes": 140,
         "output_first_gain_data_byte": 388,
         "output_stride_bytes": 100,
+        "link_bank_rule": "Two independent input and output banks. The earliest group member owns the whole mask. Followers store zero. A complete valid bank assigns each physical channel exactly once.",
         "fields_at_gain_address": {
           "gain": {"byte_offset": 0, "encoding": "u16le"},
           "polarity": {"byte_offset": 2, "encoding": "u16le", "raw_range": [0, 1]},
@@ -6524,6 +6525,13 @@
       "read": {
         "status": "decoded_from_editor_v1_05",
         "type": "u16le_channel_mask",
+        "v0104p_firmware_emulation": {
+          "status": "verified_in_v0104p_firmware_emulation",
+          "identity": "DSP408 V0104P",
+          "data_layout": "Same link word locations as DSP408 V0104. Block 0x1C contains 48 data bytes.",
+          "evidence": "Addressed 0x27 readback returned all twelve words. The original high-pass setter used the two configured groups on follower edits, with full configuration comparison.",
+          "evidence_path": "Archiv/DSP408/dsp-projektabgleich-20261129/freeze_link_fixtures.py"
+        },
         "editor_entries": [
           "0x00419ABC",
           "0x00439F48"
