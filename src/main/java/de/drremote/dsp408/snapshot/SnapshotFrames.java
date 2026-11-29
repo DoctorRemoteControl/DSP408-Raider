@@ -26,7 +26,11 @@ public final class SnapshotFrames {
     }
 
     static boolean hasDsp408V0104Geometry(DeviceIdentity identity) {
-        return "DSP408 V0104".equalsIgnoreCase(identity.version());
+        return "DSP408 V0104".equalsIgnoreCase(identity.version()) || isDsp408V0104p(identity);
+    }
+
+    static boolean isDsp408V0104p(DeviceIdentity identity) {
+        return "DSP408".equals(identity.profile()) && "DSP408 V0104P".equals(identity.version());
     }
 
     public static void configurationSize(DeviceIdentity identity, int index, ProxyResponse response) throws IOException {

@@ -57,6 +57,14 @@ final class Dsp408V0104Readback {
         return report.append('\n').toString();
     }
 
+    static String describeV0104p(BlockData data, Path library) throws IOException {
+        JsonNode catalog = loadClassicCatalog(library);
+        var report = new StringBuilder("Stored crossover and dynamics settings (read-only).\n");
+        appendCrossover(report, data, catalog);
+        DynamicsReadback.appendDsp408(report, data, catalog);
+        return report.append('\n').toString();
+    }
+
     static String describeCompact(BlockData data, DeviceIdentity identity, Path library) throws IOException {
         var catalog = loadClassicCatalog(library);
         var filters = new FilterCatalog(catalog);
@@ -70,7 +78,7 @@ final class Dsp408V0104Readback {
             appendCompactChannel(report, filters, data, channelName(4 + output), 310 + 100 * output);
         }
         CompactPeqReadback.append(report, data, identity.compactOutputCount(), catalog);
-        CompactDynamicsReadback.append(report, data, identity.compactOutputCount(), catalog);
+        DynamicsReadback.appendCompact(report, data, identity.compactOutputCount(), catalog);
         appendCompactTestTone(report, data, catalog, identity);
         return report.append('\n').toString();
     }

@@ -33,7 +33,10 @@ public final class SnapshotAnalysis {
             report.append("Raw block overview:\n");
         } else {
             report.append(SnapshotParameters.describe(snapshot));
-            if (ordinary) {
+            if (SnapshotFrames.isDsp408V0104p(snapshot.identity())) {
+                report.append(Dsp408V0104Readback.describeV0104p(snapshot.blockData(), library))
+                        .append("Raw block overview:\n");
+            } else if (ordinary) {
                 report.append(Dsp408V0104Readback.describe(snapshot.blockData(), library))
                         .append("Raw block overview:\n");
             } else if (snapshot.identity().compactOutputCount() > 0) {

@@ -243,6 +243,35 @@ class V0104SnapshotReadbackTest {
                 + "0x02+0x26/2 | unknown |"), report);
     }
 
+    @Test void dsp408V0104pReportsOnlyConfirmedCrossoversAndDynamics() throws IOException {
+        var identity = new DeviceIdentity("DSP408", "DSP408 V0104P", 0x1C);
+        var blocks = new TreeMap<>(reference().blocks());
+        setWord(blocks, 13, 48, 170);
+        setWord(blocks, 14, 0, 200);
+        setWord(blocks, 14, 2, 0x0F06);
+        setWord(blocks, 8, 44, 4);
+        setWord(blocks, 8, 46, 99);
+        setWord(blocks, 8, 48, 120);
+        setWord(blocks, 9, 0, 80);
+        for (int index = 0; index < 9; index++) {
+            int[] output = {8, 14, 206, 10, 167, 16, 306, 11, 187};
+            setWord(blocks, 27, 32 + index * 2, output[index]);
+        }
+        String report = SnapshotAnalysis.decode(new Snapshot(identity, blocks));
+        assertTrue(report.contains("| Out2 | High-pass | 1.00 kHz | active |"), report);
+        assertTrue(report.contains("| Out2 | Low-pass | 2.00 kHz | active |"), report);
+        assertTrue(report.contains("| InD | Gate | -50.0 dB (raw 80) | 5 ms (raw 4) | 100 ms (raw 99) | 121 ms (raw 120) |"), report);
+        assertTrue(report.contains("| Out8 | Compressor | -6.5 dB (raw 167) | 15 ms (raw 14) | 207 ms (raw 206) |"), report);
+        assertTrue(report.contains("| Out8 | Limiter | 3.5 dB (raw 187) | 17 ms (raw 16) | 307 ms (raw 306) |"), report);
+        assertFalse(report.contains("Test tone source"), report);
+        assertFalse(report.contains("## Matrix routing and gain"), report);
+
+        byte[] wrongTail = java.util.Arrays.copyOf(blocks.get(28).payload(), 55);
+        wrongTail[2] = 52;
+        blocks.put(28, response(wrongTail));
+        assertThrows(IOException.class, () -> SnapshotAnalysis.decode(new Snapshot(identity, blocks)));
+    }
+
     @Test void otherOrdinaryFirmwareDoesNotInheritV0104Readback() throws IOException {
         var snapshot = new Snapshot(new DeviceIdentity("DSP408", "DSP408 V0103", 0x1C), reference().blocks());
 

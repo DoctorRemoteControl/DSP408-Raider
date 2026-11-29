@@ -2820,6 +2820,47 @@
         }
       }
     },
+    "dsp408_v0104p_settings": {
+      "firmware": "DSP408 V0104P",
+      "access": "read_only",
+      "status": "decoded_from_editor_and_verified_in_firmware_emulation",
+      "firmware_sha256": "364141c37ad6382115eafc5a33512ff9b3bf1bd0edcf1e37b52750d2ea0e527c",
+      "read_command": "0x27",
+      "reply_command": "0x24",
+      "block_data_bytes": 50,
+      "final_block": "0x1C",
+      "final_block_data_bytes": 48,
+      "total_data_bytes": 1448,
+      "offset_base": "zero-based offset in concatenated block data, excluding response headers",
+      "crossover": {
+        "input": {"first_data_byte": 142, "stride_bytes": 140, "channels": 4},
+        "output": {"first_data_byte": 594, "stride_bytes": 104, "channels": 8},
+        "record_bytes": 6,
+        "field_order": ["high_pass_frequency_u16le", "low_pass_frequency_u16le", "high_pass_mode_u8", "low_pass_mode_u8"],
+        "frequency_model_ref": "peq_frequency",
+        "mode_enum_ref": "crossover_slopes",
+        "bypass_mode": 0
+      },
+      "gate": {
+        "first_data_byte": 24, "stride_bytes": 140, "channels": 4, "record_bytes": 8,
+        "field_order": ["attack", "release", "hold", "threshold"],
+        "bypass": {"field": "threshold", "equals_raw": 0}
+      },
+      "output_compressor": {
+        "first_data_byte": 654, "stride_bytes": 104, "channels": 8, "record_bytes": 10,
+        "field_order": ["ratio", "attack", "release", "knee", "threshold"],
+        "bypass": {"field": "ratio", "equals_raw": 0}
+      },
+      "limiter": {
+        "first_data_byte": 664, "stride_bytes": 104, "channels": 8, "record_bytes": 8,
+        "field_order": ["attack", "release", "knee", "threshold"],
+        "bypass": {"field": "threshold", "equals_raw": 220},
+        "fixed_dsp_ratio_index": 15
+      },
+      "dynamics_word_encoding": "u16le",
+      "dynamics_value_models_ref": "#/parameters/compact_dynamics",
+      "verification": "The factory configuration equals DSP408 V0104 byte for byte. Executing every crossover and dynamics setter in emulation confirmed storage positions, including Out2 crossover and InD gate across block boundaries. Addressed reads returned all 29 blocks and rejected block 0x1D without changing configuration."
+    },
     "compact_dynamics": {
       "status": "decoded_from_editor_and_verified_in_firmware_emulation",
       "profiles_ref": "#/parameters/crossover/compact_layout/profiles",

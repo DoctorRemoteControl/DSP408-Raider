@@ -71,9 +71,13 @@ public enum CompactDynamics {
     }
 
     public OptionalInt read(BlockData data, int index, Field field) {
+        return readAt(data, base + stride * index, field);
+    }
+
+    public OptionalInt readAt(BlockData data, int recordAddress, Field field) {
         int word = fields.indexOf(field);
         if (word < 0) return OptionalInt.empty();
-        int address = base + stride * index + 2 * word;
+        int address = recordAddress + 2 * word;
         return new ReadLocation(address / 50, address % 50, 2, 0).raw(data);
     }
 

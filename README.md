@@ -110,6 +110,12 @@ PEQ bypass separately. Capture decoding uses the compact selectors after
 observing the device identity. The `plan` and `apply` workflows cover gain,
 mute and delay changes on the supported firmware listed above.
 
+For **DSP408 V0104P**, `dump` and `decode` report both crossover filters
+for all twelve channels, the four input gates, and the eight output compressors
+and limiters. The read-only profile checks all 29 block sizes, including the
+48-byte final block. The original ARM firmware confirmed the field locations
+for every channel in emulation.
+
 For FIR408 V0113P, gain, mute and delay positions are confirmed on all twelve
 channels. `plan` produces no payload for blocked or already unchanged fields.
 
