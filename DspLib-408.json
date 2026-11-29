@@ -3967,6 +3967,12 @@
           "lookup_ref": "/dump_layout/editor_v1_05"
         }
       },
+      "v0104_linked_writes": {
+        "status": "verified_in_v0104_firmware_emulation",
+        "link_mask_ref": "/parameters/linking/read",
+        "behavior": "A write to a link-group leader or member changes the selected high-pass or low-pass frequency word and mode for every member. The opposite pass retains both fields.",
+        "checked_single_channel_write": "Require a valid link bank and independent target before writing. Verify both filters and every link word in that bank after the DSP ACK."
+      },
       "editor_state_model": {
         "status": "decoded_from_editor_v1_05",
         "bypass_raw": 0,
@@ -6486,6 +6492,12 @@
         "channel_index_ref": "/channels/index_map",
         "bit_rule": "Bits 0 through 3 select InA through InD for an input. Bits 0 through 7 select Out1 through Out8 for an output.",
         "read_mask_ref": "/parameters/linking/read",
+        "v0104_firmware_emulation": {
+          "status": "verified_in_v0104_firmware_emulation",
+          "ack_payload": "01 00 01 01",
+          "readback": "Command 0x27 confirms the group leader mask and zero follower rows after linking, or one self bit per channel after unlinking.",
+          "crossover_effect_ref": "/parameters/crossover/v0104_linked_writes"
+        },
         "editor_entries": [
           "0x00450FC4",
           "0x00415F30",
