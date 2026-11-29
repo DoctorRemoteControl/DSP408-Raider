@@ -35,6 +35,7 @@ final class MiniReadback {
         }
         report.append('\n');
         appendChannelNames(report, data);
+        MiniLinkReadback.append(report, data);
         appendRouting(report, data);
         var catalog = Dsp408V0104Readback.loadClassicCatalog(null);
         var filters = new FilterCatalog(catalog);

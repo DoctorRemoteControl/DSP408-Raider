@@ -478,6 +478,67 @@ class UsbDspSessionTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"4x4MINI V010", "4x4MINIPRO V010"})
+    void decodesCompleteMiniLinkGroupsAndKeepsUnresolvedBanksIndependent(String firmware) throws Exception {
+        var transport = new MiniTransport(firmware, 30, 1);
+        var buffer = ByteBuffer.wrap(transport.configuration).order(ByteOrder.LITTLE_ENDIAN);
+        int[] inputMasks = {5, 2, 0, 8};
+        int[] outputMasks = {15, 0, 0, 0};
+        for (int index = 0; index < 4; index++) {
+            buffer.putShort(38 + 24 * index, (short) inputMasks[index]);
+            buffer.putShort(184 + 74 * index, (short) outputMasks[index]);
+        }
+        var reader = new ReadOnlySnapshotReader();
+        var mapper = new ObjectMapper();
+        String inputs = "| Inputs | InA=0x0005, InB=0x0002, InC=0x0000, InD=0x0008 | InA+InC, InB, InD |";
+        String outputs = "| Outputs | Out1=0x000F, Out2=0x0000, Out3=0x0000, Out4=0x0000 | Out1+Out2+Out3+Out4 |";
+
+        try (var session = new UsbDspSession(Optional.empty(), selector -> transport)) {
+            var dump = reader.dump(session, null);
+            var snapshot = SnapshotFiles.read(mapper.readTree(dump.toJson()));
+            String report = SnapshotAnalysis.decode(snapshot);
+            assertTrue(report.contains("""
+                    ## Channel link groups
+
+                    | Bank | Raw masks | Groups |
+                    | --- | --- | --- |
+                    """), report);
+            assertTrue(report.contains(inputs), report);
+            assertTrue(report.contains(outputs), report);
+
+            var missingInputs = new TreeMap<>(snapshot.blocks());
+            missingInputs.remove(1);
+            String partial = SnapshotAnalysis.decode(new Snapshot(snapshot.identity(), missingInputs));
+            assertTrue(partial.contains("| Inputs | InA=0x0005, InB=--, InC=--, InD=0x0008 | unknown (missing masks) |"), partial);
+            assertTrue(partial.contains(outputs), partial);
+
+            var missingOutputs = new TreeMap<>(snapshot.blocks());
+            missingOutputs.remove(8);
+            partial = SnapshotAnalysis.decode(new Snapshot(snapshot.identity(), missingOutputs));
+            assertTrue(partial.contains(inputs), partial);
+            assertTrue(partial.contains("| Outputs | Out1=0x000F, Out2=0x0000, Out3=0x0000, Out4=-- | unknown (missing masks) |"), partial);
+
+            int[][] invalidInputs = {
+                    {0x8005, 2, 0, 8}, // Out-of-range bit.
+                    {5, 2, 4, 8}, // Follower also has an owner mask.
+                    {5, 6, 0, 8}, // The second owner claims the first group's follower.
+                    {2, 3, 4, 8}, // First owner omits itself.
+                    {5, 2, 0, 0} // No owner includes InD.
+            };
+            for (int[] masks : invalidInputs) {
+                for (int index = 0; index < 4; index++) {
+                    buffer.putShort(38 + 24 * index, (short) masks[index]);
+                }
+                dump = reader.dump(session, null);
+                report = SnapshotAnalysis.decode(SnapshotFiles.read(mapper.readTree(dump.toJson())));
+                assertTrue(report.contains(("| Inputs | InA=0x%04X, InB=0x%04X, InC=0x%04X, InD=0x%04X"
+                        + " | unknown (invalid masks) |").formatted(masks[0], masks[1], masks[2], masks[3])), report);
+                assertTrue(report.contains(outputs), report);
+            }
+        }
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"4x4MINI V011", "4x4MINIPRO V0100"})
     void requiresAnExactMiniFirmwareBeforeInferringTheDumpRange(String firmware) {
         var transport = new MiniTransport(firmware, 30, 1);
