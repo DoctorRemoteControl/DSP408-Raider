@@ -106,13 +106,15 @@ crossover filters, eight input PEQ bands and nine output PEQ bands on every
 physical channel. Output rows show the two input assignments and mix gains.
 The compact dynamics report includes each input gate and each output
 compressor and limiter, with the stored bypass selections. The report shows each band's bypass and the channel-wide
-PEQ bypass separately. Capture decoding uses the compact selectors after
+PEQ bypass separately. Snapshot decoding shows stored masks, owners and peers
+for the input and output link banks. Capture decoding uses the compact selectors after
 observing the device identity. The `plan` and `apply` workflows cover gain,
 mute and delay changes on the supported firmware listed above.
 
 For **DSP408 V0104P**, `dump` and `decode` report both crossover filters
 for all twelve channels, the four input gates, and the eight output compressors
-and limiters. They also report the stored test-tone source and sine frequency.
+and limiters. Snapshot decoding also reports the channel link banks, the stored
+test-tone source and the sine frequency.
 The read-only profile checks all 29 block sizes, including the 48-byte final
 block. The original ARM firmware confirmed the field locations
 for every channel in emulation.

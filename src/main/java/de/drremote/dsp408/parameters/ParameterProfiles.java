@@ -30,6 +30,11 @@ public final class ParameterProfiles {
         };
     }
 
+    /** Returns the stored link word six bytes after a compact channel's gain word. */
+    public static ReadLocation compactLinkLocation(ReadLocation gain) {
+        return wordAt(gain.block() * 50 + gain.dataOffset() + 6, 0);
+    }
+
     private static ParameterProfile buildCompact(String version, int outputs) {
         String source = "docs/PARAMETERS.md#dsp204-and-dsp206";
         var read = new Evidence(Evidence.Level.CONFIRMED, source, "decoded_from_" + version.replace(' ', '_'));

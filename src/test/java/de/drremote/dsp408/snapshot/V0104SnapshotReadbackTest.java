@@ -276,6 +276,8 @@ class V0104SnapshotReadbackTest {
         setWord(blocks, 28, 36, 3);
         setWord(blocks, 28, 38, 17);
         String report = SnapshotAnalysis.decode(new Snapshot(identity, blocks));
+        assertTrue(report.contains("| InA | InB | InA | 0x0003 | 0x03+0x04/2 |"), report);
+        assertTrue(report.contains("| Out8 | Out6 | Out6 | 0x0000 | 0x1C+0x06/2 |"), report);
         assertTrue(report.contains("| Out2 | High-pass | 1.00 kHz | active |"), report);
         assertTrue(report.contains("| Out2 | Low-pass | 2.00 kHz | active |"), report);
         assertTrue(report.contains("| InD | Gate | -50.0 dB (raw 80) | 5 ms (raw 4) | 100 ms (raw 99) | 121 ms (raw 120) |"), report);
@@ -290,6 +292,13 @@ class V0104SnapshotReadbackTest {
         assertTrue(invalid.contains("| Test tone source | invalid | 0x0103 |"), invalid);
         assertTrue(invalid.contains("| Stored test tone sine frequency | invalid | 0x0111 |"), invalid);
         assertFalse(report.contains("## Matrix routing and gain"), report);
+
+        var partialBlocks = new TreeMap<>(blocks);
+        partialBlocks.remove(28);
+        String partial = SnapshotAnalysis.decode(new Snapshot(identity, partialBlocks));
+        assertTrue(partial.contains("| InA | InB | InA | 0x0003 | 0x03+0x04/2 |"), partial);
+        assertTrue(partial.contains("| Out6 | unknown | -- | 0x00A0 | 0x17+0x30/2 |"), partial);
+        assertTrue(partial.contains("| Out8 | unknown | -- | -- | 0x1C+0x06/2 |"), partial);
 
         byte[] wrongTail = java.util.Arrays.copyOf(blocks.get(28).payload(), 55);
         wrongTail[2] = 52;
@@ -307,6 +316,54 @@ class V0104SnapshotReadbackTest {
         assertFalse(report.contains("## Matrix routing and gain"), report);
         assertFalse(report.contains("## Crossover"), report);
         assertTrue(report.contains("Raw block overview"), report);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"4, V0104", "4, V0104P", "6, V0104", "6, V0104P"})
+    void compactLinkReportsUseThePhysicalBanks(int outputs, String firmware) throws IOException {
+        var identity = compactIdentity(outputs, firmware);
+        var blocks = compactLinkBlocks(outputs);
+        String report = SnapshotAnalysis.decode(new Snapshot(identity, blocks));
+
+        assertTrue(report.contains("| InA | InB | InA | 0x0003 | 0x03+0x04/2 |"), report);
+        assertTrue(report.contains("| InB | InA | InA | 0x0000 | 0x05+0x2C/2 |"), report);
+        assertTrue(report.contains("| Out1 | Out%d | Out1 | 0x%04X | 0x07+0x2C/2 |"
+                .formatted(outputs, 1 | (1 << (outputs - 1)))), report);
+        assertTrue(report.contains("| Out2 | none | Out2 | 0x0002 | 0x09+0x2C/2 |"), report);
+        assertTrue(report.contains("| Out%d | Out1 | Out1 | 0x0000 | 0x%02X+0x2C/2 |"
+                .formatted(outputs, 5 + 2 * outputs)), report);
+        assertFalse(report.contains("| InC |"), report);
+        assertFalse(report.contains("| Out" + (outputs + 1) + " |"), report);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"4, V0104, 0x0019", "6, V0104P, 0x8061"})
+    void compactLinksRetainAvailableMasksInIncompleteOrInvalidBanks(int outputs, String firmware, String invalid)
+            throws IOException {
+        var identity = compactIdentity(outputs, firmware);
+        var blocks = compactLinkBlocks(outputs);
+        blocks.remove(5);
+        String report = SnapshotAnalysis.decode(new Snapshot(identity, blocks));
+
+        assertTrue(report.contains("| InA | unknown | -- | 0x0003 | 0x03+0x04/2 |"), report);
+        assertTrue(report.contains("| InB | unknown | -- | -- | 0x05+0x2C/2 |"), report);
+        assertTrue(report.contains("| Out2 | none | Out2 | 0x0002 | 0x09+0x2C/2 |"), report);
+
+        blocks = compactLinkBlocks(outputs);
+        setWord(blocks, 7, 44, Integer.decode(invalid));
+        report = SnapshotAnalysis.decode(new Snapshot(identity, blocks));
+
+        assertTrue(report.contains("| InB | InA | InA | 0x0000 | 0x05+0x2C/2 |"), report);
+        assertTrue(report.contains("| Out1 | unknown | -- | " + invalid + " | 0x07+0x2C/2 |"), report);
+        assertTrue(report.contains("| Out2 | unknown | -- | 0x0002 | 0x09+0x2C/2 |"), report);
+    }
+
+    @Test void compactLinkReportsRequireAnObservedFirmwareIdentity() throws IOException {
+        var identity = compactIdentity(6, "V0104PX");
+        String report = SnapshotAnalysis.decode(new Snapshot(identity, compactLinkBlocks(6)));
+
+        assertTrue(report.contains("Profile: UNKNOWN"), report);
+        assertFalse(report.contains("## Channel links"), report);
     }
 
     @ParameterizedTest
@@ -519,6 +576,30 @@ class V0104SnapshotReadbackTest {
         setWord(blocks, 0x1C, 44, 0x0081);
         setWord(blocks, 0x1C, 46, 0x0004);
         return new Snapshot(new DeviceIdentity("DSP408", "DSP408 V0104", 0x1C), blocks);
+    }
+
+    private static DeviceIdentity compactIdentity(int outputs, String firmware) {
+        return DeviceIdentity.fromPayload(("\0\0\0\0DSP20" + outputs + " " + firmware)
+                .getBytes(StandardCharsets.US_ASCII));
+    }
+
+    private static TreeMap<Integer, ProxyResponse> compactLinkBlocks(int outputs) {
+        var blocks = new TreeMap<Integer, ProxyResponse>();
+        int lastOutputBlock = 5 + 2 * outputs;
+        for (int block = 3; block <= lastOutputBlock; block += 2) {
+            byte[] payload = new byte[55];
+            payload[0] = 1;
+            payload[2] = 52;
+            payload[3] = 0x24;
+            payload[4] = (byte) block;
+            blocks.put(block, response(payload));
+        }
+        setWord(blocks, 3, 4, 3);
+        setWord(blocks, 7, 44, 1 | (1 << (outputs - 1)));
+        for (int output = 1; output < outputs - 1; output++) {
+            setWord(blocks, 7 + 2 * output, 44, 1 << output);
+        }
+        return blocks;
     }
 
     private static void setWord(TreeMap<Integer, ProxyResponse> blocks, int block, int offset, int word) {

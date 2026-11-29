@@ -6,6 +6,7 @@ import de.drremote.dsp408.model.DeviceIdentity;
 import de.drremote.dsp408.parameters.BlockData;
 import de.drremote.dsp408.parameters.FilterCatalog;
 import de.drremote.dsp408.parameters.ParameterKind;
+import de.drremote.dsp408.parameters.ParameterProfiles;
 import de.drremote.dsp408.parameters.ReadLocation;
 import de.drremote.dsp408.parameters.TestToneCatalog;
 
@@ -31,13 +32,7 @@ final class Dsp408V0104Readback {
         JsonNode catalog = loadClassicCatalog(library);
 
         StringBuilder report = new StringBuilder();
-        JsonNode linking = catalog.at("/parameters/linking/read");
-        var linkLocations = new ArrayList<ReadLocation>(12);
-        for (int channel = 0; channel < 12; channel++) {
-            var bank = linking.path(channel < 4 ? "input_masks" : "output_masks");
-            linkLocations.add(readLocation(bank.path(channelName(channel)), 2, -1, ""));
-        }
-        ChannelLinkReadback.append(report, data, linkLocations);
+        appendClassicLinks(report, data, catalog);
 
         report.append("\n## Global settings\n\n")
                 .append("Bypass rows list channels with the global flag set. Individual band bypasses have their own masks.\n\n")
@@ -59,9 +54,20 @@ final class Dsp408V0104Readback {
         return report.append('\n').toString();
     }
 
+    private static void appendClassicLinks(StringBuilder report, BlockData data, JsonNode catalog) throws IOException {
+        JsonNode linking = catalog.at("/parameters/linking/read");
+        var linkLocations = new ArrayList<ReadLocation>(12);
+        for (int channel = 0; channel < 12; channel++) {
+            var bank = linking.path(channel < 4 ? "input_masks" : "output_masks");
+            linkLocations.add(readLocation(bank.path(channelName(channel)), 2, -1, ""));
+        }
+        ChannelLinkReadback.append(report, data, linkLocations);
+    }
+
     static String describeV0104p(BlockData data, Path library) throws IOException {
         JsonNode catalog = loadClassicCatalog(library);
-        var report = new StringBuilder("Stored settings (read-only).\n");
+        var report = new StringBuilder("Stored settings (read-only).\n\n");
+        appendClassicLinks(report, data, catalog);
         appendCrossover(report, data, catalog);
         DynamicsReadback.appendDsp408(report, data, catalog);
         appendTestToneHeading(report);
@@ -73,6 +79,8 @@ final class Dsp408V0104Readback {
         var catalog = loadClassicCatalog(library);
         var filters = new FilterCatalog(catalog);
         var report = new StringBuilder();
+        var profile = ParameterProfiles.forVersion(identity.version()).orElseThrow();
+        ChannelLinkReadback.appendCompact(report, data, profile);
         appendCompactMatrix(report, data, identity.compactOutputCount());
         appendCrossoverHeader(report);
         for (int input = 0; input < 2; input++) {

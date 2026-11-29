@@ -4,7 +4,7 @@ import de.drremote.dsp408.parameters.BlockData;
 import de.drremote.dsp408.parameters.ParameterDefinition;
 import de.drremote.dsp408.parameters.ParameterKind;
 import de.drremote.dsp408.parameters.ParameterProfile;
-import de.drremote.dsp408.parameters.ReadLocation;
+import de.drremote.dsp408.parameters.ParameterProfiles;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -23,8 +23,7 @@ final class CompactV0104Links {
         int physicalBits = (1 << masks.length) - 1;
         for (int index = 0; index < masks.length; index++) {
             var gain = profile.definition(channels.get(index).channelIndex(), ParameterKind.GAIN).readLocation();
-            int address = gain.block() * 50 + gain.dataOffset() + 6;
-            var raw = new ReadLocation(address / 50, address % 50, 2, 0).raw(data);
+            var raw = ParameterProfiles.compactLinkLocation(gain).raw(data);
             if (raw.isEmpty()) return List.of();
             masks[index] = raw.getAsInt() & physicalBits;
         }

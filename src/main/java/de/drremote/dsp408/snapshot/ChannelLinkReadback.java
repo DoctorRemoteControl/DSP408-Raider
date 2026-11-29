@@ -1,6 +1,9 @@
 package de.drremote.dsp408.snapshot;
 
 import de.drremote.dsp408.parameters.BlockData;
+import de.drremote.dsp408.parameters.ParameterKind;
+import de.drremote.dsp408.parameters.ParameterProfile;
+import de.drremote.dsp408.parameters.ParameterProfiles;
 import de.drremote.dsp408.parameters.ReadLocation;
 
 import java.util.ArrayList;
@@ -8,7 +11,7 @@ import java.util.List;
 import java.util.OptionalInt;
 import java.util.stream.IntStream;
 
-/** Renders each DSP408 or FIR408 channel bank from its saved link words. */
+/** Renders physical channel banks from their saved link words. */
 final class ChannelLinkReadback {
     // FIR408 V0113P USB readback and V0115P firmware replay share this layout.
     private static final List<ReadLocation> FIR_LOCATIONS = IntStream.of(
@@ -22,14 +25,26 @@ final class ChannelLinkReadback {
         append(report, data, FIR_LOCATIONS);
     }
 
+    static void appendCompact(StringBuilder report, BlockData data, ParameterProfile profile) {
+        var locations = profile.definitions().stream()
+                .filter(definition -> definition.kind() == ParameterKind.GAIN)
+                .map(definition -> ParameterProfiles.compactLinkLocation(definition.readLocation()))
+                .toList();
+        append(report, data, locations, 2);
+    }
+
     static void append(StringBuilder report, BlockData data, List<ReadLocation> locations) {
+        append(report, data, locations, 4);
+    }
+
+    private static void append(StringBuilder report, BlockData data, List<ReadLocation> locations, int inputs) {
         report.append("## Channel links\n\n")
                 .append("Peer lists require a complete, valid bank. Stored masks are the original channel words.\n")
                 .append("Read positions use zero-based offsets in block data.\n\n")
                 .append("| Channel | Linked peers | Mask owner | Stored mask | Read position |\n")
                 .append("| --- | --- | --- | --- | --- |\n");
-        appendBank(report, data, locations.subList(0, 4), 0);
-        appendBank(report, data, locations.subList(4, 12), 4);
+        appendBank(report, data, locations.subList(0, inputs), 0);
+        appendBank(report, data, locations.subList(inputs, locations.size()), 4);
     }
 
     private static void appendBank(StringBuilder report, BlockData data, List<ReadLocation> locations, int groupStart) {
