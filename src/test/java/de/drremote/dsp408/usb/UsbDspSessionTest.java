@@ -441,6 +441,43 @@ class UsbDspSessionTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"4x4MINI V010", "4x4MINIPRO V010"})
+    void readsTheMiniActiveConfigurationNameFromTheSnapshot(String firmware) throws Exception {
+        var transport = new MiniTransport(firmware, 30, 1);
+        var reader = new ReadOnlySnapshotReader();
+        var mapper = new ObjectMapper();
+        byte[][] names = {
+                "Default Preset".getBytes(StandardCharsets.US_ASCII),
+                {' ', 'M', 'a', 'i', 'n', ' ', '|', '<', '&', (byte) 0xE9, '\n', ' ', 0, 'Z'},
+                new byte[14]
+        };
+        String[] expected = {"Default Preset", "&#32;Main &#124;&#60;&#38;??", ""};
+
+        try (var session = new UsbDspSession(Optional.empty(), selector -> transport)) {
+            for (int index = 0; index < names.length; index++) {
+                System.arraycopy(names[index], 0, transport.configuration, 2, 14);
+                var dump = reader.dump(session, null);
+                String report = SnapshotAnalysis.decode(SnapshotFiles.read(mapper.readTree(dump.toJson())));
+                assertTrue(report.contains("""
+                        ## Preset
+
+                        | Setting | Value | Read position |
+                        | --- | --- | --- |
+                        | Active configuration name | %s | 0x00+0x02/14 |
+                        """.formatted(expected[index])), report);
+            }
+
+            System.arraycopy(names[0], 0, transport.configuration, 2, 14);
+            var dump = reader.dump(session, null);
+            var snapshot = SnapshotFiles.read(mapper.readTree(dump.toJson()));
+            var partialBlocks = new TreeMap<>(snapshot.blocks());
+            partialBlocks.remove(0);
+            String report = SnapshotAnalysis.decode(new Snapshot(snapshot.identity(), partialBlocks));
+            assertTrue(report.contains("| Active configuration name | unknown | 0x00+0x02/14 |"), report);
+        }
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"4x4MINI V011", "4x4MINIPRO V0100"})
     void requiresAnExactMiniFirmwareBeforeInferringTheDumpRange(String firmware) {
         var transport = new MiniTransport(firmware, 30, 1);

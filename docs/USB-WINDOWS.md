@@ -81,8 +81,11 @@ table shows the four input gates and four output compressors, including their
 stored disabled states. `Limit` is the highest compressor ratio setting.
 The test-tone section shows the stored source and sine frequency. The
 frequency remains visible when an analog or noise source is selected. In sine
-mode, the selector sets the oscillator frequency. Firmware replay and
-synthetic USB tests cover the configuration layout and decoded fields.
+mode, the selector sets the oscillator frequency. The preset section shows the
+active configuration name stored in the first block. The name ends at the first
+NUL byte and trailing spaces are trimmed. The selected slot and preset directory
+are separate queries. Firmware replay and synthetic USB tests cover the
+configuration layout and decoded fields.
 
 ## Capture evidence
 

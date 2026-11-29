@@ -8,6 +8,7 @@ import de.drremote.dsp408.parameters.TestToneCatalog;
 
 import java.io.IOException;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.function.IntFunction;
 
@@ -15,6 +16,8 @@ import java.util.function.IntFunction;
 final class MiniReadback {
     private static final String UNKNOWN = "unknown";
     private static final int CROSSOVER_MODE_RAW_MAX = 10;
+    private static final int ACTIVE_NAME_ADDRESS = 2;
+    private static final int ACTIVE_NAME_BYTES = 14;
 
     private MiniReadback() { }
 
@@ -39,6 +42,7 @@ final class MiniReadback {
         MiniPeqReadback.append(report, data, filters);
         MiniDynamicsReadback.append(report, data, catalog.at("/enums/compressor_ratios"));
         appendTestTone(report, data, new TestToneCatalog(catalog));
+        appendPreset(report, data);
     }
 
     private static void appendChannel(StringBuilder report, BlockData data, String channel, int gainAddress,
@@ -66,24 +70,28 @@ final class MiniReadback {
                 .append("| Channel | Name |\n")
                 .append("| --- | --- |\n");
         for (int index = 0; index < 4; index++) {
-            report.append("| In%c | %s |\n".formatted('A' + index, name(data, 16 + 24 * index)));
+            report.append("| In%c | %s |\n".formatted('A' + index, channelName(data, 16 + 24 * index)));
         }
         for (int index = 0; index < 4; index++) {
-            report.append("| Out%d | %s |\n".formatted(index + 1, name(data, 112 + 74 * index)));
+            report.append("| Out%d | %s |\n".formatted(index + 1, channelName(data, 112 + 74 * index)));
         }
         report.append('\n');
     }
 
-    private static String name(BlockData data, int offset) {
-        StringBuilder name = new StringBuilder(8);
-        for (int index = 0; index < 8; index++) {
-            var raw = data.byteAt(offset / 50, offset % 50 + index);
-            if (raw.isEmpty()) return UNKNOWN;
+    private static String channelName(BlockData data, int address) {
+        return readName(data, address, 8).map(MiniReadback::markdownName).orElse(UNKNOWN);
+    }
+
+    private static Optional<String> readName(BlockData data, int address, int width) {
+        StringBuilder name = new StringBuilder(width);
+        for (int index = 0; index < width; index++) {
+            var raw = readByte(data, address + index);
+            if (raw.isEmpty()) return Optional.empty();
             int value = raw.getAsInt();
             if (value == 0) break;
             name.append(value >= 0x20 && value <= 0x7E ? (char) value : '?');
         }
-        return markdownName(name.toString());
+        return Optional.of(name.toString());
     }
 
     private static String markdownName(String name) {
@@ -173,6 +181,16 @@ final class MiniReadback {
         String value = raw >= 0 && raw <= max ? display.apply(raw) : UNKNOWN;
         String hex = raw >= 0 ? "0x%04X".formatted(raw) : "--";
         report.append("| %s | %s | %s | 0x%02X+0x%02X/2 |\n".formatted(setting, value, hex, address / 50, address % 50));
+    }
+
+    private static void appendPreset(StringBuilder report, BlockData data) {
+        String name = readName(data, ACTIVE_NAME_ADDRESS, ACTIVE_NAME_BYTES)
+                .map(String::stripTrailing).map(MiniReadback::markdownName).orElse(UNKNOWN);
+        report.append("## Preset\n\n")
+                .append("| Setting | Value | Read position |\n")
+                .append("| --- | --- | --- |\n")
+                .append("| Active configuration name | %s | 0x00+0x%02X/%d |\n\n"
+                        .formatted(name, ACTIVE_NAME_ADDRESS, ACTIVE_NAME_BYTES));
     }
 
     private static OptionalInt readByte(BlockData data, int offset) {
