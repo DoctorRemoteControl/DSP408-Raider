@@ -76,13 +76,16 @@ contains `connect`, `write`, `sleep` or `saveText`.
 Limits and JSON format: [DSPD check](DSPD-CHECK.md).
 
 `decode` recognizes a capture by its `type: "capture"` field; otherwise it
-expects a successful snapshot. The detailed FIR408 V0113P decoder requires
-complete configuration memory. DSP408 V0104 reports channel links, global EQ
-bypass masks, the delay display unit, matrix routing and gain for Out1–Out8,
-and high-pass and low-pass filters for all twelve channels. An incomplete
-or contradictory link bank reports unknown group membership and retains
-the raw words. The crossover
-table shows the stored frequency, active slope or bypass, and raw positions.
+expects a successful snapshot. DSP408 V0104 and FIR408 V0113P/V0115P report
+linked peers, the mask owner and the original stored word for each channel.
+An incomplete or contradictory link bank reports unknown group membership and
+retains the available raw words. Each bank is checked independently. The
+detailed FIR408 V0113P tables require complete configuration memory. A partial
+snapshot still shows the link table and a raw block overview.
+DSP408 V0104 also shows global EQ bypass masks, the delay display unit, matrix
+routing and gain for Out1–Out8, and high-pass and low-pass filters for all
+twelve channels. The crossover table shows the stored frequency, active slope
+or bypass, and raw positions.
 Bypassed filters retain their frequency. Mode zero supplies no slope.
 DSP204 and DSP206 V0104 and V0104P show the same crossover fields using
 their compact memory layout and two inputs with four or six outputs.
@@ -137,6 +140,9 @@ is based on the original Windows editor.
 When decoding a capture with a FIR408 V0113P catalog, the crossover write
 decoder recognizes output selectors and reports the Q byte. The historical
 short form can change the stored Q, even if the DSP acknowledges the write.
+The same catalog identifies same-direction channel copy requests (`0x2A`)
+and individual link mask writes (`0x3B`). A snapshot supplies the readback
+needed to validate the resulting groups.
 With `--lib DspLib-408.json`, an observed DSP204 or DSP206 V0104/V0104P
 identity selects the compact format for crossover, gain, mute and delay
 requests at that device address. Selector 2 is Out1. Values beyond the
@@ -145,7 +151,7 @@ unknown.
 
 `dump` uses the recognized device identity to select the configuration range.
 DSP408 V0104 reads through `0x1C` with 48 data bytes in the last block.
-FIR408 V0113P reads through `0x1F` with six data bytes in the last block.
+FIR408 V0113P and V0115P read through `0x1F` with six data bytes in the last block.
 Both use 50 data bytes per preceding block. For `plan` and `apply`, the
 [parameter guide](PARAMETERS.md) lists supported changes and the evidence
 required for each profile.

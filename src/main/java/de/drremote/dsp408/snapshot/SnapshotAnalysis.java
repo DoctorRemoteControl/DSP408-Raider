@@ -18,17 +18,24 @@ public final class SnapshotAnalysis {
 
     public static String decode(Snapshot snapshot, Path library) throws IOException {
         boolean ordinary = SnapshotFrames.hasDsp408V0104Geometry(snapshot.identity());
-        if (ordinary || snapshot.identity().fixedFinalBlockSize() > 0) {
+        boolean fir = SnapshotFrames.hasFir408Geometry(snapshot.identity());
+        if (ordinary || fir || snapshot.identity().fixedFinalBlockSize() > 0) {
             SnapshotFrames.validateConfigurationGeometry(snapshot);
         }
         String heading = "Device: " + snapshot.identity().version() + "\nProfile: " + snapshot.identity().profile() + "\n\n";
-        if (snapshot.identity().profile().equals("FIR408")
-                && ParameterProfiles.forVersion(snapshot.identity().version()).isPresent()) {
-            try { return heading + SnapshotParameters.describe(snapshot) + Fir408Memory.decode(snapshot.data()); }
-            catch (IllegalArgumentException e) { throw new IOException("Invalid FIR408 memory", e); }
-        }
         StringBuilder report = new StringBuilder(heading);
-        if (snapshot.identity().profile().equals("4x4MINI") || snapshot.identity().profile().equals("4x4MINIPRO")) {
+        if (fir) {
+            report.append(SnapshotParameters.describe(snapshot));
+            ChannelLinkReadback.appendFir(report, snapshot.blockData());
+            report.append('\n');
+            boolean complete = snapshot.blocks().size() == snapshot.identity().lastBlock() + 1;
+            if (complete && ParameterProfiles.forVersion(snapshot.identity().version()).isPresent()) {
+                try { return report.append(Fir408Memory.decode(snapshot.data())).toString(); }
+                catch (IllegalArgumentException e) { throw new IOException("Invalid FIR408 memory", e); }
+            }
+            if (!complete) report.append("Incomplete configuration block set.\n\n");
+            report.append("Raw block overview:\n");
+        } else if (snapshot.identity().profile().equals("4x4MINI") || snapshot.identity().profile().equals("4x4MINIPRO")) {
             MiniReadback.append(report, snapshot.blockData());
             report.append("Raw block overview:\n");
         } else if (SnapshotFrames.isDsp408V0104p(snapshot.identity())) {

@@ -62,7 +62,8 @@ public final class WriteDecodeService {
         }
 
         return switch (command) {
-            case 0x15, 0x29, 0x2A, 0x3B, 0x49 -> decodeV0104EditorRequest(frame, payload, command);
+            case 0x15, 0x29, 0x49 -> decodeV0104EditorRequest(frame, payload, command);
+            case 0x2A, 0x3B -> decodeChannelGroupRequest(frame, payload, command, compactOutputs);
             case 0x3C -> compactOutputs > 0 ? decodeCompactPeqBypass(frame, payload, compactOutputs)
                     : decodeV0104EditorRequest(frame, payload, command);
             case 0x20 -> decodeRecallPreset(payload, frame);
@@ -129,11 +130,24 @@ public final class WriteDecodeService {
         return switch (command) {
             case 0x15 -> decodeDelayDisplayUnit(commandHex, selector);
             case 0x29 -> decodePresetDirectoryRequest(commandHex, selector);
-            case 0x2A -> decodeCopyChannel(commandHex, selector, u8(payload, 5));
-            case 0x3B -> decodeLinkMask(commandHex, selector, u8(payload, 5));
             case 0x3C, 0x49 -> decodeGlobalBypass(commandHex, selector, u8(payload, 5), command == 0x49);
             default -> unknown(commandHex, "unsupported V0104 editor request");
         };
+    }
+
+    private WriteDecodeResult decodeChannelGroupRequest(SniffedFrame frame, byte[] payload, int command, int compactOutputs) {
+        String commandHex = frame.commandHex();
+        String version = lib.root().at("/device/protocol_version_observed").asText();
+        boolean fir = compactOutputs == 0 && ("FIR408 V0113P".equals(version) || "FIR408 V0115P".equals(version));
+        if (!isDsp408V0104() && !fir) {
+            return unknown(commandHex, "channel copy and link requests require a DSP408 V0104 or FIR408 field library");
+        }
+        if (!validRequest(frame, payload, 6)) {
+            return unknown(commandHex, "invalid channel copy or link request; payload=" + frame.payloadHex());
+        }
+        int channel = u8(payload, 4);
+        int value = u8(payload, 5);
+        return command == 0x2A ? decodeCopyChannel(commandHex, channel, value) : decodeLinkMask(commandHex, channel, value);
     }
 
     private WriteDecodeResult decodeDelayDisplayUnit(String commandHex, int selector) {

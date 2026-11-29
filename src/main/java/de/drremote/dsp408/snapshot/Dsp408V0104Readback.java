@@ -12,8 +12,10 @@ import de.drremote.dsp408.parameters.TestToneCatalog;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.List;
 import java.util.OptionalInt;
+
+import static de.drremote.dsp408.snapshot.ChannelLinkReadback.channelName;
+import static de.drremote.dsp408.snapshot.ChannelLinkReadback.channelNamesInMask;
 
 /** Read-only view of ordinary DSP408 settings mapped by the v1.05 editor. */
 final class Dsp408V0104Readback {
@@ -28,14 +30,14 @@ final class Dsp408V0104Readback {
     static String describe(BlockData data, Path library) throws IOException {
         JsonNode catalog = loadClassicCatalog(library);
 
-        StringBuilder report = new StringBuilder("## Channel links\n\n")
-                .append("Peer lists require a complete, valid bank. Stored masks are the original channel words.\n")
-                .append("Read positions use zero-based offsets in block data.\n\n")
-                .append("| Channel | Linked peers | Mask owner | Stored mask | Read position |\n")
-                .append("| --- | --- | --- | --- | --- |\n");
+        StringBuilder report = new StringBuilder();
         JsonNode linking = catalog.at("/parameters/linking/read");
-        appendLinks(report, data, linking.path("input_masks"), 0, 4);
-        appendLinks(report, data, linking.path("output_masks"), 4, 8);
+        var linkLocations = new ArrayList<ReadLocation>(12);
+        for (int channel = 0; channel < 12; channel++) {
+            var bank = linking.path(channel < 4 ? "input_masks" : "output_masks");
+            linkLocations.add(readLocation(bank.path(channelName(channel)), 2, -1, ""));
+        }
+        ChannelLinkReadback.append(report, data, linkLocations);
 
         report.append("\n## Global settings\n\n")
                 .append("Bypass rows list channels with the global flag set. Individual band bypasses have their own masks.\n\n")
@@ -161,51 +163,6 @@ final class Dsp408V0104Readback {
                 frequency);
     }
 
-    private static void appendLinks(StringBuilder report, BlockData data,
-                                    JsonNode locations, int groupStart, int groupSize) throws IOException {
-        List<Field> words = new ArrayList<>(groupSize);
-        for (int i = 0; i < groupSize; i++) {
-            words.add(readWord(data, locations.path(channelName(groupStart + i))));
-        }
-        boolean valid = completeLinkBank(words);
-        for (int i = 0; i < groupSize; i++) {
-            Field stored = words.get(i);
-            int owner = valid ? maskOwner(words, i) : -1;
-            String peers = UNKNOWN;
-            String ownerName = "--";
-            if (owner >= 0) {
-                int mask = words.get(owner).raw().getAsInt();
-                peers = channelNamesInMask(groupStart, groupSize, mask & ~(1 << i));
-                ownerName = channelName(groupStart + owner);
-            }
-            report.append("| %s | %s | %s | %s | %s |\n".formatted(
-                    channelName(groupStart + i), peers, ownerName, stored.hex(), stored.position()));
-        }
-    }
-
-    private static boolean completeLinkBank(List<Field> words) {
-        int assigned = 0;
-        for (int row = 0; row < words.size(); row++) {
-            OptionalInt raw = words.get(row).raw();
-            if (raw.isEmpty()) return false;
-            int mask = raw.getAsInt();
-            if (mask == 0) continue;
-            int owner = 1 << row;
-            // The first member owns the mask. Followers have zero, and groups cannot overlap.
-            if ((mask & owner) == 0 || (mask & (owner - 1)) != 0 || (mask & assigned) != 0) return false;
-            assigned |= mask;
-        }
-        return assigned == (1 << words.size()) - 1;
-    }
-
-    private static int maskOwner(List<Field> words, int channel) {
-        int selfBit = 1 << channel;
-        for (int owner = 0; owner <= channel; owner++) {
-            if ((words.get(owner).raw().getAsInt() & selfBit) != 0) return owner;
-        }
-        throw new IllegalStateException("A validated link bank must contain every channel");
-    }
-
     private static void appendBypass(StringBuilder report, JsonNode catalog, BlockData data,
                                      String label, String pointer, int groupStart, int groupSize) throws IOException {
         Field word = readWord(data, catalog.at(pointer));
@@ -316,20 +273,6 @@ final class Dsp408V0104Readback {
         return "%s (raw %d)".formatted(value, raw);
     }
 
-    private static String channelName(int index) {
-        return index < 4 ? "In" + (char) ('A' + index) : "Out" + (index - 3);
-    }
-
-    private static String channelNamesInMask(int groupStart, int groupSize, int mask) {
-        List<String> names = new ArrayList<>();
-        for (int bit = 0; bit < groupSize; bit++) {
-            if ((mask & (1 << bit)) != 0) {
-                names.add(channelName(groupStart + bit));
-            }
-        }
-        return names.isEmpty() ? "none" : String.join(" + ", names);
-    }
-
     private static void appendSetting(StringBuilder report, String label, String value, Field word) {
         report.append("| %s | %s | %s | %s |\n".formatted(label, value, word.hex(), word.position()));
     }
@@ -349,8 +292,14 @@ final class Dsp408V0104Readback {
 
     private static Field readField(BlockData data, JsonNode descriptor, int expectedWidth, int defaultWidth,
                                    String inheritedBlockHex) throws IOException {
+        var location = readLocation(descriptor, expectedWidth, defaultWidth, inheritedBlockHex);
+        return new Field(location, location == null ? OptionalInt.empty() : location.raw(data));
+    }
+
+    private static ReadLocation readLocation(JsonNode descriptor, int expectedWidth, int defaultWidth,
+                                             String inheritedBlockHex) throws IOException {
         if (descriptor.isMissingNode()) {
-            return new Field(null, OptionalInt.empty());
+            return null;
         }
         String blockHex = descriptor.path("block_hex").asText(inheritedBlockHex).replaceFirst("^0[xX]", "");
         int payloadOffset = descriptor.path("offset_dec").asInt(-1);
@@ -362,8 +311,7 @@ final class Dsp408V0104Readback {
                     || payloadOffset > BLOCK_RESPONSE_HEADER_BYTES + dataLength - width) {
                 throw new IllegalArgumentException("Field has an unexpected width or lies outside the V0104 block");
             }
-            var location = new ReadLocation(block, payloadOffset - BLOCK_RESPONSE_HEADER_BYTES, width, 0);
-            return new Field(location, location.raw(data));
+            return new ReadLocation(block, payloadOffset - BLOCK_RESPONSE_HEADER_BYTES, width, 0);
         } catch (IllegalArgumentException invalidLocation) {
             throw new IOException("Invalid V0104 read position at block " + blockHex + " payload offset " + payloadOffset,
                     invalidLocation);

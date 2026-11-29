@@ -122,10 +122,34 @@ class V0104EditorRequestDecodeTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"00 01 02 15 01", "00 01 02 29 00", "00 01 03 2A 01 02",
-            "00 01 03 3B 04 80", "00 01 03 3C 04 01", "00 01 03 49 01 01"})
+    @ValueSource(strings = {"00 01 02 15 01", "00 01 02 29 00", "00 01 03 3C 04 01", "00 01 03 49 01 01"})
     void v0104RequestDecodersRequireTheOrdinaryCatalog(String hex) throws Exception {
         var result = decoder("DspLib-408-fir.json").decode(frame(hex, true));
+        assertFalse(result.matched(), result::format);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            00 09 03 2A 00 01 | Copy channel InA -> InB | target = InB | $.parameters.copy_channel.write
+            00 09 03 2A 04 05 | Copy channel Out1 -> Out2 | target = Out2 | $.parameters.copy_channel.write
+            00 09 03 3B 00 03 | Link mask InA | linked = InA + InB | $.parameters.linking.write
+            00 09 03 3B 0B 00 | Link mask Out8 | linked = none | $.parameters.linking.write
+            """)
+    void decodesFirChannelCopyAndLinkRequests(String hex, String headline, String detail, String path) throws Exception {
+        var result = decoder("DspLib-408-fir.json").decode(frame(hex, true));
+
+        assertTrue(result.matched(), result::format);
+        assertEquals(headline, result.headline());
+        assertEquals(path, result.parameterPath());
+        assertTrue(result.details().contains(detail), result::format);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"00 09 02 3B 00", "00 09 04 3B 00 03 00", "01 09 03 3B 00 03",
+            "00 09 03 3B 01 10", "00 09 03 3B 0C 00", "00 09 03 2A 03 04", "00 09 03 2A 04 04"})
+    void rejectsMalformedFirChannelCopyAndLinkRequests(String hex) throws Exception {
+        var result = decoder("DspLib-408-fir.json").decode(frame(hex, true));
+
         assertFalse(result.matched(), result::format);
     }
 

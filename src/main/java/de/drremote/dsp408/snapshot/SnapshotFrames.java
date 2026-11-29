@@ -15,10 +15,11 @@ public final class SnapshotFrames {
 
     public static void validateConfigurationGeometry(Snapshot snapshot) throws IOException {
         DeviceIdentity identity = snapshot.identity();
+        boolean fixedRange = hasDsp408V0104Geometry(identity) || hasFir408Geometry(identity)
+                || identity.fixedFinalBlockSize() > 0;
         for (var block : snapshot.blocks().entrySet()) {
             int index = block.getKey();
-            if ((hasDsp408V0104Geometry(identity) || identity.fixedFinalBlockSize() > 0)
-                    && (index < 0 || index > identity.lastBlock())) {
+            if (fixedRange && (index < 0 || index > identity.lastBlock())) {
                 throw new IOException("Unexpected configuration block 0x%02X for %s".formatted(index, identity.version()));
             }
             configurationSize(identity, index, block.getValue());
@@ -31,6 +32,11 @@ public final class SnapshotFrames {
 
     static boolean isDsp408V0104p(DeviceIdentity identity) {
         return "DSP408".equals(identity.profile()) && "DSP408 V0104P".equals(identity.version());
+    }
+
+    static boolean hasFir408Geometry(DeviceIdentity identity) {
+        return "FIR408".equals(identity.profile()) && ("FIR408 V0113P".equalsIgnoreCase(identity.version())
+                || "FIR408 V0115P".equalsIgnoreCase(identity.version()));
     }
 
     public static void configurationSize(DeviceIdentity identity, int index, ProxyResponse response) throws IOException {
