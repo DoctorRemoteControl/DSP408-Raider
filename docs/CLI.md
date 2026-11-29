@@ -79,7 +79,9 @@ Limits and JSON format: [DSPD check](DSPD-CHECK.md).
 expects a successful snapshot. The detailed FIR408 V0113P decoder requires
 complete configuration memory. DSP408 V0104 reports channel links, global EQ
 bypass masks, the delay display unit, matrix routing and gain for Out1–Out8,
-and high-pass and low-pass filters for all twelve channels. The crossover
+and high-pass and low-pass filters for all twelve channels. An incomplete
+or contradictory link bank reports unknown group membership and retains
+the raw words. The crossover
 table shows the stored frequency, active slope or bypass, and raw positions.
 Bypassed filters retain their frequency. Mode zero supplies no slope.
 DSP204 and DSP206 V0104 and V0104P show the same crossover fields using

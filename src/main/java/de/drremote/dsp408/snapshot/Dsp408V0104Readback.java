@@ -29,7 +29,7 @@ final class Dsp408V0104Readback {
         JsonNode catalog = loadClassicCatalog(library);
 
         StringBuilder report = new StringBuilder("## Channel links\n\n")
-                .append("Peer lists follow the editor's owner-mask lookup. Stored masks are the original channel words.\n")
+                .append("Peer lists require a complete, valid bank. Stored masks are the original channel words.\n")
                 .append("Read positions use zero-based offsets in block data.\n\n")
                 .append("| Channel | Linked peers | Mask owner | Stored mask | Read position |\n")
                 .append("| --- | --- | --- | --- | --- |\n");
@@ -167,9 +167,10 @@ final class Dsp408V0104Readback {
         for (int i = 0; i < groupSize; i++) {
             words.add(readWord(data, locations.path(channelName(groupStart + i))));
         }
+        boolean valid = completeLinkBank(words);
         for (int i = 0; i < groupSize; i++) {
             Field stored = words.get(i);
-            int owner = maskOwner(words, i);
+            int owner = valid ? maskOwner(words, i) : -1;
             String peers = UNKNOWN;
             String ownerName = "--";
             if (owner >= 0) {
@@ -182,27 +183,27 @@ final class Dsp408V0104Readback {
         }
     }
 
-    private static int maskOwner(List<Field> words, int channel) {
-        OptionalInt own = words.get(channel).raw();
-        int selfBit = 1 << channel;
-        if (own.isEmpty()) {
-            return -1;
+    private static boolean completeLinkBank(List<Field> words) {
+        int assigned = 0;
+        for (int row = 0; row < words.size(); row++) {
+            OptionalInt raw = words.get(row).raw();
+            if (raw.isEmpty()) return false;
+            int mask = raw.getAsInt();
+            if (mask == 0) continue;
+            int owner = 1 << row;
+            // The first member owns the mask. Followers have zero, and groups cannot overlap.
+            if ((mask & owner) == 0 || (mask & (owner - 1)) != 0 || (mask & assigned) != 0) return false;
+            assigned |= mask;
         }
-        if ((own.getAsInt() & selfBit) != 0) {
-            return channel;
-        }
+        return assigned == (1 << words.size()) - 1;
+    }
 
-        // The editor searches earlier channels in the same group from the first channel.
-        for (int earlier = 0; earlier < channel; earlier++) {
-            OptionalInt candidate = words.get(earlier).raw();
-            if (candidate.isEmpty()) {
-                return -1;
-            }
-            if ((candidate.getAsInt() & selfBit) != 0) {
-                return earlier;
-            }
+    private static int maskOwner(List<Field> words, int channel) {
+        int selfBit = 1 << channel;
+        for (int owner = 0; owner <= channel; owner++) {
+            if ((words.get(owner).raw().getAsInt() & selfBit) != 0) return owner;
         }
-        return -1;
+        throw new IllegalStateException("A validated link bank must contain every channel");
     }
 
     private static void appendBypass(StringBuilder report, JsonNode catalog, BlockData data,

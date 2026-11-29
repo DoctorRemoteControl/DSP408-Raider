@@ -26,9 +26,25 @@ class V0104SnapshotReadbackTest {
 
         assertTrue(report.contains("| InA | InB | InA | 0x0003 | 0x03+0x04/2 |"), report);
         assertTrue(report.contains("| InB | InA | InA | 0x0000 | 0x05+0x2C/2 |"), report);
-        assertTrue(report.contains("| Out6 | Out8 | Out6 | 0x80A0 | 0x17+0x30/2 |"), report);
+        assertTrue(report.contains("| Out6 | Out8 | Out6 | 0x00A0 | 0x17+0x30/2 |"), report);
         assertTrue(report.contains("| Out8 | Out6 | Out6 | 0x0000 | 0x1C+0x06/2 |"), report);
-        assertTrue(report.contains("| InC | unknown | -- | 0x0000 | 0x08+0x22/2 |"), report);
+        assertTrue(report.contains("| InC | none | InC | 0x0004 | 0x08+0x22/2 |"), report);
+    }
+
+    @Test void invalidLinkBankKeepsRawWordsAndDoesNotInventIndependentChannels() throws IOException {
+        var snapshot = reference();
+        var blocks = new TreeMap<>(snapshot.blocks());
+        setWord(blocks, 0x08, 34, 0x0006); // InB is already assigned to InA.
+        String report = SnapshotAnalysis.decode(new Snapshot(snapshot.identity(), blocks));
+        assertTrue(report.contains("| InD | unknown | -- | 0x0008 | 0x0B+0x18/2 |"), report);
+        assertTrue(report.contains("| InC | unknown | -- | 0x0006 | 0x08+0x22/2 |"), report);
+        assertTrue(report.contains("| Out8 | Out6 | Out6 | 0x0000 | 0x1C+0x06/2 |"), report);
+
+        blocks = new TreeMap<>(snapshot.blocks());
+        setWord(blocks, 0x17, 48, 0x80A0);
+        report = SnapshotAnalysis.decode(new Snapshot(snapshot.identity(), blocks));
+        assertTrue(report.contains("| Out6 | unknown | -- | 0x80A0 | 0x17+0x30/2 |"), report);
+        assertTrue(report.contains("| InA | InB | InA | 0x0003 | 0x03+0x04/2 |"), report);
     }
 
     @Test void readsTheThreeGlobalWordsAndDelayUnitFromTheFinalBlock() throws IOException {
@@ -488,7 +504,15 @@ class V0104SnapshotReadbackTest {
             blocks.put(index, response(payload));
         }
         setWord(blocks, 0x03, 4, 0x0003);
-        setWord(blocks, 0x17, 48, 0x80A0);
+        setWord(blocks, 0x08, 34, 0x0004);
+        setWord(blocks, 0x0B, 24, 0x0008);
+        setWord(blocks, 0x0D, 28, 0x0001);
+        setWord(blocks, 0x0F, 32, 0x0002);
+        setWord(blocks, 0x11, 36, 0x0004);
+        setWord(blocks, 0x13, 40, 0x0008);
+        setWord(blocks, 0x15, 44, 0x0010);
+        setWord(blocks, 0x17, 48, 0x00A0);
+        setWord(blocks, 0x1A, 2, 0x0040);
         setWord(blocks, 0x1C, 12, 0x00FF); // Independently bypass all eight InA bands.
         setWord(blocks, 0x1C, 40, 0x0002);
         setWord(blocks, 0x1C, 42, 0x000A);
