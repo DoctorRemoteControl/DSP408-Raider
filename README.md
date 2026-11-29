@@ -119,6 +119,11 @@ The read-only profile checks all 29 block sizes, including the 48-byte final
 block. The original ARM firmware confirmed the field locations
 for every channel in emulation.
 
+Saved `8x8Matrix V010` configuration files report all eight input and eight
+output link words using the original Matrix v1.0 editor's layout. Incomplete
+banks show raw words with unknown membership. This decoding uses editor
+evidence and is available in `decode` for saved snapshots.
+
 DSP408 V0104 test-tone captures use a six-byte request payload with command
 `0x39`, source and sine selector. The original firmware returned the standard
 ACK and both stored words for all 124 combinations in emulation. Its catalog

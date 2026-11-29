@@ -38,6 +38,10 @@ public final class SnapshotAnalysis {
         } else if (snapshot.identity().profile().equals("4x4MINI") || snapshot.identity().profile().equals("4x4MINIPRO")) {
             MiniReadback.append(report, snapshot.blockData());
             report.append("Raw block overview:\n");
+        } else if (snapshot.identity().version().startsWith("8x8Matrix V010")) {
+            validateMatrixBlocks(snapshot);
+            ChannelLinkReadback.appendMatrix(report, snapshot.blockData());
+            report.append("Raw block overview:\n");
         } else if (SnapshotFrames.isDsp408V0104p(snapshot.identity())) {
             report.append(Dsp408V0104Readback.describeV0104p(snapshot.blockData(), library))
                     .append("Raw block overview:\n");
@@ -56,6 +60,17 @@ public final class SnapshotAnalysis {
         snapshot.blocks().forEach((index, response) -> report.append("block 0x%02X: %d data bytes\n"
                 .formatted(index, response.payloadLen() - 5)));
         return report.toString();
+    }
+
+    private static void validateMatrixBlocks(Snapshot snapshot) throws IOException {
+        for (var block : snapshot.blocks().entrySet()) {
+            int index = block.getKey();
+            var reply = SnapshotFrames.checked(block.getValue(), 0x24, index);
+            int size = reply.payloadLen() - 5;
+            if (index < 0 || index > 25 || size > 50 || size < (index == 25 ? 26 : 50)) {
+                throw new IOException("Unexpected Matrix configuration block 0x%02X (%d bytes)".formatted(index, size));
+            }
+        }
     }
 
     public static String diff(Snapshot before, Snapshot after) {

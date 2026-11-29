@@ -9,6 +9,7 @@ import de.drremote.dsp408.parameters.ReadLocation;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalInt;
+import java.util.function.IntFunction;
 import java.util.stream.IntStream;
 
 /** Renders physical channel banks from their saved link words. */
@@ -19,10 +20,20 @@ final class ChannelLinkReadback {
             .mapToObj(address -> new ReadLocation(address / 50, address % 50, 2, 0))
             .toList();
 
+    private static final List<ReadLocation> MATRIX_LOCATIONS = IntStream.range(0, 16)
+            .map(channel -> channel < 8 ? 76 + 62 * channel : 680 + 76 * (channel - 8))
+            .mapToObj(address -> new ReadLocation(address / 50, address % 50, 2, 0))
+            .toList();
+
     private ChannelLinkReadback() { }
 
     static void appendFir(StringBuilder report, BlockData data) {
         append(report, data, FIR_LOCATIONS);
+    }
+
+    static void appendMatrix(StringBuilder report, BlockData data) {
+        report.append("Link locations use the original 8x8 Matrix v1.0 editor's configuration decoder.\n\n");
+        append(report, data, MATRIX_LOCATIONS, 8);
     }
 
     static void appendCompact(StringBuilder report, BlockData data, ParameterProfile profile) {
@@ -43,11 +54,12 @@ final class ChannelLinkReadback {
                 .append("Read positions use zero-based offsets in block data.\n\n")
                 .append("| Channel | Linked peers | Mask owner | Stored mask | Read position |\n")
                 .append("| --- | --- | --- | --- | --- |\n");
-        appendBank(report, data, locations.subList(0, inputs), 0);
-        appendBank(report, data, locations.subList(inputs, locations.size()), 4);
+        appendBank(report, data, locations.subList(0, inputs), channel -> "In" + (char) ('A' + channel));
+        appendBank(report, data, locations.subList(inputs, locations.size()), channel -> "Out" + (1 + channel));
     }
 
-    private static void appendBank(StringBuilder report, BlockData data, List<ReadLocation> locations, int groupStart) {
+    private static void appendBank(StringBuilder report, BlockData data, List<ReadLocation> locations,
+                                   IntFunction<String> names) {
         var words = locations.stream()
                 .map(location -> location == null ? OptionalInt.empty() : location.raw(data))
                 .toList();
@@ -58,8 +70,8 @@ final class ChannelLinkReadback {
             String ownerName = "--";
             if (owner >= 0) {
                 int mask = words.get(owner).getAsInt();
-                peers = channelNamesInMask(groupStart, words.size(), mask & ~(1 << i));
-                ownerName = channelName(groupStart + owner);
+                peers = channelNamesInMask(names, words.size(), mask & ~(1 << i));
+                ownerName = names.apply(owner);
             }
             var word = words.get(i);
             String stored = word.isPresent() ? "0x%04X".formatted(word.getAsInt()) : "--";
@@ -67,7 +79,7 @@ final class ChannelLinkReadback {
             String position = location == null ? "unknown" : "0x%02X+0x%02X/2".formatted(
                     location.block(), location.dataOffset());
             report.append("| %s | %s | %s | %s | %s |\n".formatted(
-                    channelName(groupStart + i), peers, ownerName, stored, position));
+                    names.apply(i), peers, ownerName, stored, position));
         }
     }
 
@@ -99,10 +111,14 @@ final class ChannelLinkReadback {
     }
 
     static String channelNamesInMask(int groupStart, int groupSize, int mask) {
+        return channelNamesInMask(index -> channelName(groupStart + index), groupSize, mask);
+    }
+
+    private static String channelNamesInMask(IntFunction<String> channelName, int groupSize, int mask) {
         List<String> names = new ArrayList<>();
         for (int bit = 0; bit < groupSize; bit++) {
             if ((mask & (1 << bit)) != 0) {
-                names.add(channelName(groupStart + bit));
+                names.add(channelName.apply(bit));
             }
         }
         return names.isEmpty() ? "none" : String.join(" + ", names);

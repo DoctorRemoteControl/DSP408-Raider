@@ -6498,6 +6498,30 @@
         "channel_index_ref": "/channels/index_map",
         "bit_rule": "Bits 0 through 3 select InA through InD for an input. Bits 0 through 7 select Out1 through Out8 for an output.",
         "read_mask_ref": "/parameters/linking/read",
+        "classic_group_write_firmware_emulation": {
+          "status": "verified_in_original_firmware_emulation",
+          "identities": [
+            "DSP204 V0104",
+            "DSP204 V0104P",
+            "DSP206 V0104",
+            "DSP206 V0104P",
+            "DSP408 V0104P"
+          ],
+          "compact_wire_selectors": "Inputs use 0 and 1. Outputs start at selector 2. Output mask bits are relative to Out1.",
+          "compact_dump_sizes_bytes": {
+            "DSP204": 724,
+            "DSP206": 928
+          },
+          "compact_input_link_offsets": [
+            154,
+            294
+          ],
+          "compact_output_first_link_offset": 394,
+          "compact_output_stride_bytes": 100,
+          "sequence": "Set the expanded leader row first, then zero the followers in physical order. Dissolve by restoring each self bit, leader first. Finish with 0x12 and read the current configuration.",
+          "identification": "The exact DSP identity, the active slot from 0x14 and both banks from addressed 0x27 determine whether the edit can apply or resume.",
+          "evidence_path": "Archiv/DSP408/dsp408-link-parity-20261129/verify-classic-links.py"
+        },
         "v0104_firmware_emulation": {
           "status": "verified_in_v0104_firmware_emulation",
           "ack_payload": "01 00 01 01",
