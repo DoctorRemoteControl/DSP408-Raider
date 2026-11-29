@@ -1,6 +1,7 @@
 package de.drremote.dsp408.usb;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import de.drremote.dsp408.capture.CaptureMeterReport;
 import de.drremote.dsp408.decode.DspLibLookup;
 import de.drremote.dsp408.decode.WriteDecodeService;
 import de.drremote.dsp408.model.ProxyResponse;
@@ -42,6 +43,7 @@ public final class UsbAnalysis {
                 continuity=continuity&&metadata.path("complete").asBoolean(false)&&metadata.path("dropped").asLong(0)==0;
             }
         }
+        var miniContext = CaptureMeterReport.forUsb();
         for(UsbTransfer transfer:capture.transfers()){
             if(transfer.bus()!=bus||transfer.device()!=device)continue;
             selected++;byte[] data=transfer.data();
@@ -51,17 +53,29 @@ public final class UsbAnalysis {
             if(raw.length()>16*1024*1024)throw new IOException("USB report exceeds 16 MiB; use a shorter or more specific capture");
             int key=transfer.endpoint();
             if(transfer.truncated()||transfer.phase().equals("ERROR")||(transfer.phase().equals("COMPLETE")&&transfer.status()!=0)){
-                if(transfer.truncated())truncated++;decoders.remove(key);continue;
+                if(transfer.truncated())truncated++;
+                decoders.remove(key);
+                miniContext.clearContext();
+                continue;
             }
             if((key&0x0f)==0||data.length==0||!(transfer.inbound()?transfer.phase().equals("COMPLETE"):transfer.phase().equals("SUBMIT")))continue;
             if(!continuity)decoders.remove(key);
             var parser=decoders.computeIfAbsent(key,ignored->new DspFrameDecoder());
+            // A malformed frame can defer recognition of several earlier frames.
+            boolean wholeTransfer = parser.pendingBytes() == 0;
+            if (!wholeTransfer) miniContext.clearContext();
             for(var frame:parser.accept(data)){
-                if(!frame.checksumValid()){badChecksums++;continue;}
+                if(!frame.checksumValid()){
+                    badChecksums++;
+                    miniContext.clearContext();
+                    continue;
+                }
                 var checked=SnapshotFrames.checked(new ProxyResponse(frame.raw(),frame.payload(),true),null,null);
                 recognized++;String direction=transfer.inbound()?"DSP_TO_PC":"PC_TO_DSP";
                 interpretations.append(direction).append(' ').append(checked.commandHex()).append(' ').append(checked.payloadAscii()).append("\n  payload: ").append(checked.payloadHex()).append('\n');
-                if(fieldDecoder!=null&&!transfer.inbound())interpretations.append(fieldDecoder.decode(new SniffedFrame(direction,frame.raw(),frame.payload(),checked.command(),checked.payloadLen(),true)).format()).append('\n');
+                byte[] payload = checked.payload();
+                miniContext.observe(transfer.inbound(), payload, continuity && wholeTransfer, interpretations);
+                if(fieldDecoder!=null&&!transfer.inbound()&&!miniContext.suppressLibraryRecall(payload))interpretations.append(fieldDecoder.decode(new SniffedFrame(direction,frame.raw(),payload,checked.command(),checked.payloadLen(),true)).format()).append('\n');
                 if(raw.length()+interpretations.length()>16*1024*1024)throw new IOException("USB report exceeds 16 MiB; use a shorter capture");
             }
         }
@@ -70,7 +84,7 @@ public final class UsbAnalysis {
                 .append("\nrecognized DSP frames: ").append(recognized).append("\nchecksum-invalid: ").append(badChecksums).append("\ntruncated transfers: ").append(truncated)
                 .append("\nExisting framing recognition only; USB protocol compatibility is not established.\nOUT submissions describe requests, not confirmed DSP changes.\n");
         for(String warning:capture.warnings())report.append("warning: ").append(warning).append('\n');
-        if(!continuity)report.append("warning: capture continuity is unverified; cross-transfer reassembly disabled\n");
+        if(!continuity)report.append("warning: capture continuity is unverified. USB analysis keeps cross-transfer reassembly disabled and skips Mini context.\n");
         report.append('\n').append(raw).append("\nDSP capture: ").append(recognized).append(" frames\n").append(interpretations);
         if(report.length()>16*1024*1024||report.toString().getBytes(StandardCharsets.UTF_8).length>16*1024*1024)throw new IOException("USB report exceeds 16 MiB; use a shorter capture");
         return report.toString();

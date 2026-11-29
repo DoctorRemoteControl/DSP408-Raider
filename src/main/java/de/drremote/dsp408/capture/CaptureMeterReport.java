@@ -3,11 +3,13 @@ package de.drremote.dsp408.capture;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
-/** Decodes meters using the identity and settings observed at each reply address. */
-final class CaptureMeterReport {
+/** Interprets validated capture payloads using evidence at each DSP address. */
+public final class CaptureMeterReport {
     private static final int CONFIG_BLOCK_DATA_SIZE = 50;
     private static final int CONFIG_BLOCK_REPLY_SIZE = 5 + CONFIG_BLOCK_DATA_SIZE;
     private static final int FIRST_OUTPUT_SLOT = 4;
@@ -16,6 +18,28 @@ final class CaptureMeterReport {
     private static final int OUTPUT_CLIP_BUCKET = 0x3FB4CE00;
 
     private final Map<Integer, Unit> units = new HashMap<>();
+    private final Set<Integer> lastObservedMiniAddresses = new HashSet<>();
+    private final boolean miniOnly;
+
+    CaptureMeterReport() {
+        this(false);
+    }
+
+    private CaptureMeterReport(boolean miniOnly) {
+        this.miniOnly = miniOnly;
+    }
+
+    public static CaptureMeterReport forUsb() {
+        return new CaptureMeterReport(true);
+    }
+
+    public void clearContext() {
+        units.clear();
+    }
+
+    public boolean suppressLibraryRecall(byte[] request) {
+        return (request[3] & 0xFF) == 0x20 && lastObservedMiniAddresses.contains(word(request, 0, 1));
+    }
 
     int compactOutputsForRequest(byte[] payload) {
         Unit unit = units.get(word(payload, 0, 1));
@@ -25,32 +49,63 @@ final class CaptureMeterReport {
         return 0;
     }
 
-    void observe(boolean reply, byte[] payload, StringBuilder report) {
+    /** Accepts the payload of a complete, checksum-valid DSP frame. */
+    public void observe(boolean reply, byte[] payload, boolean contextUsable, StringBuilder report) {
         int command = payload[3] & 0xFF;
         int address = reply ? word(payload, 1, 0) : word(payload, 0, 1);
-        if (command == 0x10 || command == 0x11 || (reply && command == 0xBE)) {
-            units.remove(address);
-        } else if (reply && command == 0x13) {
+        if (reply && command == 0x13) {
             String name = new String(payload, 4, payload.length - 4, StandardCharsets.US_ASCII).stripTrailing();
             Profile profile = Profile.forIdentity(name);
+            // Unverified identity evidence can exclude a generic interpretation.
+            // Re-enabling it requires a verified identity.
+            if (profile == Profile.MINI) {
+                lastObservedMiniAddresses.add(address);
+            } else if (contextUsable && !name.isEmpty()) {
+                lastObservedMiniAddresses.remove(address);
+            }
+            if (!contextUsable) return;
             units.remove(address);
-            if (profile != null) {
+            if (profile != null && (!miniOnly || profile == Profile.MINI)) {
                 units.put(address, new Unit(profile));
             }
+            return;
+        }
+        if (!contextUsable) return;
+        if (command == 0x10 || command == 0x11 || (reply && command == 0xBE)) {
+            units.remove(address);
         } else {
             Unit unit = units.get(address);
             if (reply && command == 0x40) {
-                if (unit == null || payload.length != unit.profile.replySize) {
-                    report.append("  [UNKNOWN] 0x40  Meter profile or reply length is unverified\n");
-                } else {
+                if (unit != null && payload.length == unit.profile.replySize) {
                     unit.renderMeter(report, payload);
+                } else if (!miniOnly || unit != null) {
+                    report.append("  [UNKNOWN] 0x40  Meter profile or reply length is unverified\n");
                 }
-            } else if (unit != null && reply && command == 0x24) {
-                unit.readSettings(payload);
-            } else if (unit != null && !reply) {
-                unit.observeRequest(command, payload);
+            } else if (unit != null) {
+                if (unit.profile == Profile.MINI) appendMiniPreset(report, reply, command, payload);
+                if (reply && command == 0x24) {
+                    unit.readSettings(payload);
+                } else if (!reply) {
+                    unit.observeRequest(command, payload);
+                }
             }
         }
+    }
+
+    private static void appendMiniPreset(StringBuilder report, boolean reply, int command, byte[] payload) {
+        if (payload.length != 5) return;
+        int slot = payload[4] & 0xFF;
+        if (slot > 30) return;
+        String label;
+        if (!reply && command == 0x20) {
+            label = "Mini preset recall request";
+        } else if (reply && command == 0x14) {
+            label = "Mini active preset slot";
+        } else {
+            return;
+        }
+        String name = slot == 0 ? "F00" : String.format(Locale.ROOT, "U%02d", slot);
+        report.append("  ").append(label).append(": ").append(name).append('\n');
     }
 
     private enum Profile {
@@ -133,17 +188,17 @@ final class CaptureMeterReport {
         void observeRequest(int command, byte[] payload) {
             if (command == 0x27 && payload.length == 5) {
                 requestedBlock = payload[4] & 0xFF;
-            } else if (!knownReadOrKeepalive(command, payload.length, profile)) {
+            } else if (!knownReadOrKeepalive(command, payload, profile)) {
                 invalidateSettings();
             }
         }
 
-        private static boolean knownReadOrKeepalive(int command, int length, Profile profile) {
+        private static boolean knownReadOrKeepalive(int command, byte[] payload, Profile profile) {
+            int length = payload.length;
             return switch (command) {
-                case 0x13, 0x2C, 0x40 -> length == 4;
-                case 0x12 -> profile != Profile.MINI && length == 4;
-                case 0x14, 0x22 -> profile.classic() && length == 4;
-                case 0x29 -> profile.classic() && length == 5;
+                case 0x12, 0x13, 0x2C, 0x40 -> length == 4;
+                case 0x14, 0x22 -> length == 4 && (profile.classic() || profile == Profile.MINI);
+                case 0x29 -> length == 5 && (profile.classic() || (profile == Profile.MINI && (payload[4] & 0xFF) < 30));
                 default -> false;
             };
         }

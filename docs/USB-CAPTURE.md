@@ -127,6 +127,24 @@ libraries are limited to 4 MiB. Reports are bounded at 16 MiB of UTF-8. Original
 output reports are never replaced. Unsupported/corrupt containers fail clearly;
 advertised original packet lengths never drive unbounded allocation.
 
+### Mini preset recall
+
+For `4x4MINI V010` and `4x4MINIPRO V010`, `decode` and `usb-decode` use the
+observed identity at the DSP address. A valid `0x20` request identifies `F00`
+or `U01` through `U30`. An addressed `0x14` reply reports the active slot
+independently. A generic `0x01` ACK stays raw. After that ACK, the original
+editor requests configuration blocks 0–8 and sends bare `0x12`. Raider's full
+configuration dump reads blocks 0–9.
+
+A recall request clears observed compressor settings for that address. Preset
+reads and the editor's bare `0x12` keep those settings available for meter
+interpretation. The USB reader reassembles split frames for the raw report. Mini
+annotations require verified continuity and a USB transfer that starts without
+buffered bytes from earlier transfers. A carried prefix, a failed or truncated
+selected transfer, or an invalid DSP checksum clears the context until the
+next whole Mini identity. A matching Mini identity also excludes generic
+library recall labels for its address, including during gaps in the Mini context.
+
 ## Verification
 
 ```sh

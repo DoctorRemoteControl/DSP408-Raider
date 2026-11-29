@@ -343,6 +343,99 @@ class CaptureMeterReportTest {
                 "compressor_raw=on, editor_LIMIT=unknown"), dynamicsLines(report, output), report);
     }
 
+    @ParameterizedTest
+    @CsvSource({"4x4MINI V010", "4x4MINIPRO V010"})
+    void annotatesOnlyExactMiniRecallRequestsAndIndependentSlotReplies(String firmware) throws IOException {
+        request(1, 0x20, 7);
+        add("DSP_TO_PC", Hex.parse("01 00 02 14 07"));
+        identity(1, firmware);
+        request(2, 0x20, 8);
+        add("DSP_TO_PC", Hex.parse("02 00 02 14 08"));
+        request(1, 0x20, 0);
+        add("DSP_TO_PC", Hex.parse("01 00 01 01"));
+        request(1, 0x20, 1);
+        request(1, 0x20, 30);
+        request(1, 0x20);
+        request(1, 0x20, 31);
+        request(1, 0x20, 1, 0);
+        request(1, 0x14, 7);
+        add("DSP_TO_PC", Hex.parse("01 00 02 20 07"));
+        add("DSP_TO_PC", Hex.parse("01 00 01 14"));
+        add("DSP_TO_PC", Hex.parse("01 00 03 14 01 00"));
+        add("DSP_TO_PC", Hex.parse("01 00 02 14 1F"));
+        add("DSP_TO_PC", Hex.parse("01 00 02 14 1E"));
+        request(1, 0x10);
+        request(1, 0x20, 9);
+        identity(1, firmware + "0");
+        add("DSP_TO_PC", Hex.parse("01 00 02 14 09"));
+
+        String report = decode();
+        assertEquals(List.of("  Mini preset recall request: F00", "  Mini preset recall request: U01",
+                "  Mini preset recall request: U30", "  Mini active preset slot: U30"),
+                report.lines().filter(line -> line.startsWith("  Mini ")).toList(), report);
+        assertTrue(report.contains("DSP_TO_PC 0x01"), report);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"4x4MINI V010", "4x4MINIPRO V010"})
+    void leavesKnownMiniRecallOutsideTheOptionalLibraryEvenWhenSessionStateIsLost(String firmware) throws IOException {
+        request(1, 0x20, 1);
+        identity(1, firmware);
+        request(1, 0x20, 2);
+        request(1, 0x20, 31);
+        request(1, 0x20, 2, 0);
+        request(1, 0x10);
+        request(1, 0x20, 3);
+        request(2, 0x20, 4);
+        identity(1, "DSP408 V0104");
+        request(1, 0x20, 5);
+
+        String report = CaptureAnalysis.decode(capture, Path.of("DspLib-408.json"));
+        assertEquals(List.of("  Mini preset recall request: U02"),
+                report.lines().filter(line -> line.startsWith("  Mini ")).toList(), report);
+        assertEquals(List.of("  slot_raw = 0x01", "  slot_raw = 0x04", "  slot_raw = 0x05"),
+                report.lines().filter(line -> line.startsWith("  slot_raw = ")).toList(), report);
+        assertEquals(0, report.lines().filter(line -> line.startsWith("[UNKNOWN] 0x20")).count(), report);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"4x4MINI V010", "4x4MINIPRO V010"})
+    void preservesMiniRatioEvidenceOnPresetReadsAndInvalidatesItOnRecall(String firmware) throws IOException {
+        identity(1, firmware);
+        byte[] active = familyMeter(31, "00 08 00");
+        active[28] = 1;
+        request(1, 0x27, 3);
+        config(1, 3, 20, 1, 36, 180);
+        request(1, 0x14);
+        add("DSP_TO_PC", Hex.parse("01 00 02 14 1E"));
+        add("DSP_TO_PC", active);
+        request(1, 0x22);
+        add("DSP_TO_PC", active);
+        request(1, 0x29, 29);
+        add("DSP_TO_PC", active);
+        request(1, 0x29, 30);
+        add("DSP_TO_PC", active);
+        request(1, 0x27, 3);
+        config(1, 3, 20, 1, 36, 180);
+        request(1, 0x20, 2);
+        add("DSP_TO_PC", Hex.parse("01 00 01 01"));
+        add("DSP_TO_PC", active);
+        request(1, 0x27, 3);
+        config(1, 3, 20, 1, 36, 180);
+        request(1, 0x12);
+        add("DSP_TO_PC", Hex.parse("01 00 01 01"));
+        add("DSP_TO_PC", active);
+        request(1, 0x20);
+        add("DSP_TO_PC", active);
+
+        String report = decode();
+        assertEquals(List.of("compressor_raw=on, editor_LIMIT=on", "compressor_raw=on, editor_LIMIT=on",
+                "compressor_raw=on, editor_LIMIT=on", "compressor_raw=on, editor_LIMIT=unknown",
+                "compressor_raw=on, editor_LIMIT=unknown", "compressor_raw=on, editor_LIMIT=on",
+                "compressor_raw=on, editor_LIMIT=unknown"),
+                dynamicsLines(report, 1), report);
+    }
+
     @Test
     void keepsMeterLayoutsScopedToTheirIdentityAndPayloadSize() throws IOException {
         identity(1, "4x4MINI V010");
