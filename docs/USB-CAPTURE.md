@@ -127,23 +127,36 @@ libraries are limited to 4 MiB. Reports are bounded at 16 MiB of UTF-8. Original
 output reports are never replaced. Unsupported/corrupt containers fail clearly;
 advertised original packet lengths never drive unbounded allocation.
 
-### Mini preset recall
+### Mini presets
 
 For `4x4MINI V010` and `4x4MINIPRO V010`, `decode` and `usb-decode` use the
-observed identity at the DSP address. A valid `0x20` request identifies `F00`
-or `U01` through `U30`. An addressed `0x14` reply reports the active slot
-independently. A generic `0x01` ACK stays raw. After that ACK, the original
-editor requests configuration blocks 0–8 and sends bare `0x12`. Raider's full
-configuration dump reads blocks 0–9.
+observed identity at the DSP address. A valid `0x20` request identifies a
+recall of `F00` or `U01` through `U30`. An addressed `0x14` reply reports the
+active slot independently. After the recall ACK, the original editor requests
+configuration blocks 0–8 and sends bare `0x12`. Raider's full configuration
+dump reads blocks 0–9.
+
+A `0x26` request carries a 14-byte live name. The firmware updates the name
+in RAM and returns `0x01` with the current slot and the normalized name.
+A following `0x21` request identifies a store to `U01` through `U30`. The
+firmware updates the user slot and active selection and returns a bare
+`0x01`. This store ACK leads the editor to send bare `0x12`. The editor
+updates its lists locally and issues no slot or configuration readback in
+that flow. Raider reports both requests as observed traffic and retains
+the ACKs as raw frames. Name annotations end at the first NUL, trim trailing
+spaces and display non-ASCII bytes as periods. The payload retains the
+original bytes.
 
 A recall request clears observed compressor settings for that address. Preset
-reads and the editor's bare `0x12` keep those settings available for meter
-interpretation. The USB reader reassembles split frames for the raw report. Mini
+reads, valid name and store requests, and the editor's bare `0x12` keep those
+settings available for meter interpretation. The USB reader reassembles
+split frames for the raw report. Mini
 annotations require verified continuity and a USB transfer that starts without
 buffered bytes from earlier transfers. A carried prefix, a failed or truncated
 selected transfer, or an invalid DSP checksum clears the context until the
 next whole Mini identity. A matching Mini identity also excludes generic
-library recall labels for its address, including during gaps in the Mini context.
+library recall, name and store labels for its address, including during gaps in
+the Mini context.
 
 ## Verification
 

@@ -400,6 +400,67 @@ class CaptureMeterReportTest {
 
     @ParameterizedTest
     @CsvSource({"4x4MINI V010", "4x4MINIPRO V010"})
+    void displaysMiniStoreRequestsWithoutReinterpretingAcknowledgements(String firmware) throws IOException {
+        identity(1, firmware);
+        identity(2, "DSP408 V0104");
+        request(1, 0x26, 'N', 'u', 'l', 0, 'A', 0xE4, ' ', ' ', 'R', 'A', 'W', ' ', ' ', ' ');
+        String nameReply = "01 00 10 01 05 4E 75 6C 20 20 20 20 20 20 20 20 20 20 20";
+        add("DSP_TO_PC", Hex.parse(nameReply));
+        request(1, 0x21, 30);
+        add("DSP_TO_PC", Hex.parse("01 00 01 01"));
+        add("DSP_TO_PC", Hex.parse("01 00 02 14 05"));
+        request(1, 0x21, 1);
+        request(1, 0x21, 0);
+        request(1, 0x21, 31);
+        request(1, 0x21, 10, 0);
+        request(1, 0x26, 'S');
+        request(1, 0x26, ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ');
+        request(1, 0x10);
+        request(1, 0x21, 7);
+        request(2, 0x21, 3);
+
+        String report = CaptureAnalysis.decode(capture, Path.of("DspLib-408.json"));
+        assertEquals(List.of(
+                "  Mini preset name request: \"Nul\"",
+                "  Mini preset store request: U30",
+                "  Mini active preset slot: U05",
+                "  Mini preset store request: U01",
+                "  Mini preset name request: \"\""),
+                report.lines().filter(line -> line.startsWith("  Mini ")).toList(), report);
+        assertEquals(2, report.lines().filter(line -> line.startsWith("DSP_TO_PC 0x01")).count(), report);
+        assertTrue(report.contains("  payload: " + nameReply + "\n"), report);
+        assertEquals(List.of("[MATCH] 0x21  Store preset slot"),
+                report.lines().filter(line -> line.matches("^\\[(MATCH|UNKNOWN)\\] 0x(21|26).*")).toList(), report);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"4x4MINI V010", "4x4MINIPRO V010"})
+    void keepsMiniDynamicsEvidenceForValidStoreRequests(String firmware) throws IOException {
+        identity(1, firmware);
+        byte[] active = familyMeter(31, "00 08 00");
+        active[28] = 1;
+        request(1, 0x27, 3);
+        config(1, 3, 20, 1, 36, 180);
+        request(1, 0x26, 0xE4, ' ', 'H', 'i', 'g', 'h', ' ', 'b', 'y', 't', 'e', ' ', ' ', ' ');
+        add("DSP_TO_PC", active);
+        request(1, 0x21, 30);
+        add("DSP_TO_PC", active);
+        request(1, 0x21, 0);
+        add("DSP_TO_PC", active);
+        request(1, 0x27, 3);
+        config(1, 3, 20, 1, 36, 180);
+        request(1, 0x26, 'x');
+        add("DSP_TO_PC", active);
+
+        String report = decode();
+        assertTrue(report.contains("  Mini preset name request: \". High byte\""), report);
+        assertEquals(List.of("editor_LIMIT=on", "editor_LIMIT=on", "editor_LIMIT=unknown", "editor_LIMIT=unknown"),
+                report.lines().filter(line -> line.startsWith("  Out1: "))
+                        .map(line -> line.substring(line.indexOf("editor_LIMIT="))).toList(), report);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"4x4MINI V010", "4x4MINIPRO V010"})
     void preservesMiniRatioEvidenceOnPresetReadsAndInvalidatesItOnRecall(String firmware) throws IOException {
         identity(1, firmware);
         byte[] active = familyMeter(31, "00 08 00");

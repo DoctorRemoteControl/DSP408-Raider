@@ -79,6 +79,30 @@ class UsbAnalysisTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"4x4MINI V010", "4x4MINIPRO V010"})
+    void keepsStoreAcknowledgementsRawAndDropsAnnotationsAcrossAGap(String firmware) throws Exception {
+        String name = "00 01 0F 26 20 20 46 72 65 73 68 20 20 55 33 30 20 20";
+        Path file = trace(identity(firmware)
+                + transfer(false, name)
+                + transfer(true, "01 00 10 01 05 20 20 46 72 65 73 68 20 20 55 33 30 20 20")
+                + transfer(false, "00 01 02 21 1E")
+                + transfer(true, "01 00 01 01")
+                + transfer(true, "01 00 02 14 1E")
+                + "q 101 E Ii:5:006:1 -5 0 >\n"
+                + transfer(false, name)
+                + transfer(false, "00 01 02 21 01")
+                + identity(firmware)
+                + transfer(false, "00 01 02 21 01"));
+        String report = UsbAnalysis.decode(file, 5, 6, Path.of("DspLib-408.json"));
+        assertEquals(List.of("  Mini preset name request: \"  Fresh  U30\"",
+                        "  Mini preset store request: U30", "  Mini active preset slot: U30",
+                        "  Mini preset store request: U01"),
+                report.lines().filter(line -> line.startsWith("  Mini ")).toList(), report);
+        assertEquals(2, report.lines().filter(line -> line.startsWith("DSP_TO_PC 0x01")).count(), report);
+        assertFalse(report.lines().anyMatch(line -> line.matches("^\\[(MATCH|UNKNOWN)\\] 0x(21|26).*")), report);
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"error", "failed completion", "bad checksum"})
     void selectedStreamErrorsClearIdentityAndMiniRatioEvidence(String failure) throws Exception {
         String boundary = switch (failure) {

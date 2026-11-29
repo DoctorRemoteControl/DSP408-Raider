@@ -30,7 +30,7 @@ public final class CaptureAnalysis {
                     .append(response.payloadAscii()).append("\n  payload: ").append(response.payloadHex()).append('\n');
             byte[] payload = response.payload();
             meters.observe(direction.equals("DSP_TO_PC"), payload, true, report);
-            if (decoder != null && direction.equals("PC_TO_DSP") && !meters.suppressLibraryRecall(payload)) {
+            if (decoder != null && direction.equals("PC_TO_DSP") && !meters.suppressLibraryPresetRequest(payload)) {
                 var frame = new SniffedFrame(direction,response.raw(),payload,response.command(),response.payloadLen(),true);
                 report.append(decoder.decode(frame, meters.compactOutputsForRequest(payload)).format()).append('\n');
             }

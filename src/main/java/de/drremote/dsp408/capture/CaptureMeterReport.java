@@ -1,5 +1,7 @@
 package de.drremote.dsp408.capture;
 
+import de.drremote.dsp408.dump.DumpByteReaders;
+
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -13,6 +15,8 @@ public final class CaptureMeterReport {
     private static final int CONFIG_BLOCK_DATA_SIZE = 50;
     private static final int CONFIG_BLOCK_REPLY_SIZE = 5 + CONFIG_BLOCK_DATA_SIZE;
     private static final int FIRST_OUTPUT_SLOT = 4;
+    private static final int MINI_USER_SLOTS = 30;
+    private static final int MINI_PRESET_NAME_BYTES = 14;
     // The wire omits the low byte of the full Float32 clip boundaries.
     private static final int INPUT_CLIP_BUCKET = 0x3F353B00;
     private static final int OUTPUT_CLIP_BUCKET = 0x3FB4CE00;
@@ -37,8 +41,10 @@ public final class CaptureMeterReport {
         units.clear();
     }
 
-    public boolean suppressLibraryRecall(byte[] request) {
-        return (request[3] & 0xFF) == 0x20 && lastObservedMiniAddresses.contains(word(request, 0, 1));
+    public boolean suppressLibraryPresetRequest(byte[] request) {
+        int command = request[3] & 0xFF;
+        return (command == 0x20 || command == 0x21 || command == 0x26)
+                && lastObservedMiniAddresses.contains(word(request, 0, 1));
     }
 
     int compactOutputsForRequest(byte[] payload) {
@@ -93,12 +99,19 @@ public final class CaptureMeterReport {
     }
 
     private static void appendMiniPreset(StringBuilder report, boolean reply, int command, byte[] payload) {
+        if (!reply && command == 0x26 && hasMiniPresetName(payload)) {
+            String name = DumpByteReaders.ascii(payload, 4, MINI_PRESET_NAME_BYTES, true).stripTrailing();
+            report.append("  Mini preset name request: \"").append(name).append("\"\n");
+            return;
+        }
         if (payload.length != 5) return;
         int slot = payload[4] & 0xFF;
-        if (slot > 30) return;
+        if (slot > MINI_USER_SLOTS) return;
         String label;
         if (!reply && command == 0x20) {
             label = "Mini preset recall request";
+        } else if (!reply && command == 0x21 && slot > 0) {
+            label = "Mini preset store request";
         } else if (reply && command == 0x14) {
             label = "Mini active preset slot";
         } else {
@@ -106,6 +119,10 @@ public final class CaptureMeterReport {
         }
         String name = slot == 0 ? "F00" : String.format(Locale.ROOT, "U%02d", slot);
         report.append("  ").append(label).append(": ").append(name).append('\n');
+    }
+
+    private static boolean hasMiniPresetName(byte[] payload) {
+        return payload.length == 4 + MINI_PRESET_NAME_BYTES;
     }
 
     private enum Profile {
@@ -188,17 +205,21 @@ public final class CaptureMeterReport {
         void observeRequest(int command, byte[] payload) {
             if (command == 0x27 && payload.length == 5) {
                 requestedBlock = payload[4] & 0xFF;
-            } else if (!knownReadOrKeepalive(command, payload, profile)) {
+            } else if (!keepsObservedDynamics(command, payload, profile)) {
                 invalidateSettings();
             }
         }
 
-        private static boolean knownReadOrKeepalive(int command, byte[] payload, Profile profile) {
+        private static boolean keepsObservedDynamics(int command, byte[] payload, Profile profile) {
             int length = payload.length;
             return switch (command) {
                 case 0x12, 0x13, 0x2C, 0x40 -> length == 4;
                 case 0x14, 0x22 -> length == 4 && (profile.classic() || profile == Profile.MINI);
-                case 0x29 -> length == 5 && (profile.classic() || (profile == Profile.MINI && (payload[4] & 0xFF) < 30));
+                case 0x21 -> profile == Profile.MINI && length == 5
+                        && (payload[4] & 0xFF) >= 1 && (payload[4] & 0xFF) <= MINI_USER_SLOTS;
+                case 0x26 -> profile == Profile.MINI && hasMiniPresetName(payload);
+                case 0x29 -> length == 5
+                        && (profile.classic() || (profile == Profile.MINI && (payload[4] & 0xFF) < MINI_USER_SLOTS));
                 default -> false;
             };
         }

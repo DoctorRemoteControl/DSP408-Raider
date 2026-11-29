@@ -75,7 +75,7 @@ public final class UsbAnalysis {
                 interpretations.append(direction).append(' ').append(checked.commandHex()).append(' ').append(checked.payloadAscii()).append("\n  payload: ").append(checked.payloadHex()).append('\n');
                 byte[] payload = checked.payload();
                 miniContext.observe(transfer.inbound(), payload, continuity && wholeTransfer, interpretations);
-                if(fieldDecoder!=null&&!transfer.inbound()&&!miniContext.suppressLibraryRecall(payload))interpretations.append(fieldDecoder.decode(new SniffedFrame(direction,frame.raw(),payload,checked.command(),checked.payloadLen(),true)).format()).append('\n');
+                if(fieldDecoder!=null&&!transfer.inbound()&&!miniContext.suppressLibraryPresetRequest(payload))interpretations.append(fieldDecoder.decode(new SniffedFrame(direction,frame.raw(),payload,checked.command(),checked.payloadLen(),true)).format()).append('\n');
                 if(raw.length()+interpretations.length()>16*1024*1024)throw new IOException("USB report exceeds 16 MiB; use a shorter capture");
             }
         }
