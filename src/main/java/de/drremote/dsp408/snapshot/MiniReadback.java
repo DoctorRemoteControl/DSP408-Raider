@@ -4,10 +4,12 @@ import de.drremote.dsp408.parameters.BlockData;
 import de.drremote.dsp408.parameters.FilterCatalog;
 import de.drremote.dsp408.parameters.ParameterKind;
 import de.drremote.dsp408.parameters.ReadLocation;
+import de.drremote.dsp408.parameters.TestToneCatalog;
 
 import java.io.IOException;
 import java.util.Locale;
 import java.util.OptionalInt;
+import java.util.function.IntFunction;
 
 /** Read-only configuration fields observed in the two Mini profiles. */
 final class MiniReadback {
@@ -36,6 +38,7 @@ final class MiniReadback {
         appendCrossover(report, data, filters);
         MiniPeqReadback.append(report, data, filters);
         MiniDynamicsReadback.append(report, data, catalog.at("/enums/compressor_ratios"));
+        appendTestTone(report, data, new TestToneCatalog(catalog));
     }
 
     private static void appendChannel(StringBuilder report, BlockData data, String channel, int gainAddress,
@@ -152,6 +155,24 @@ final class MiniReadback {
         report.append("| %s | %s | %s | %s | %s | %s | %s |\n".formatted(channel, pass, displayFrequency,
                 state, slope, frequency.isPresent() ? "0x%04X".formatted(rawFrequency) : "--",
                 mode.isPresent() ? "0x%02X".formatted(rawMode) : "--"));
+    }
+
+    private static void appendTestTone(StringBuilder report, BlockData data, TestToneCatalog labels) {
+        report.append("## Test tone\n\n")
+                .append("| Setting | Value | Raw word | Read position |\n")
+                .append("| --- | --- | --- | --- |\n");
+        appendToneSetting(report, data, "Test tone source", 420, TestToneCatalog.SOURCE_MAX, labels::source);
+        appendToneSetting(report, data, "Stored test tone sine frequency", 422,
+                TestToneCatalog.SINE_SELECTOR_MAX, labels::frequency);
+        report.append('\n');
+    }
+
+    private static void appendToneSetting(StringBuilder report, BlockData data, String setting,
+                                          int address, int max, IntFunction<String> display) {
+        int raw = word(data, address).orElse(-1);
+        String value = raw >= 0 && raw <= max ? display.apply(raw) : UNKNOWN;
+        String hex = raw >= 0 ? "0x%04X".formatted(raw) : "--";
+        report.append("| %s | %s | %s | 0x%02X+0x%02X/2 |\n".formatted(setting, value, hex, address / 50, address % 50));
     }
 
     private static OptionalInt readByte(BlockData data, int offset) {

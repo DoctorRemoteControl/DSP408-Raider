@@ -406,6 +406,41 @@ class UsbDspSessionTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"4x4MINI V010", "4x4MINIPRO V010"})
+    void readsStoredMiniTestToneAcrossAllSourcesAndMissingBlocks(String firmware) throws Exception {
+        var transport = new MiniTransport(firmware, 30, 1);
+        var buffer = ByteBuffer.wrap(transport.configuration).order(ByteOrder.LITTLE_ENDIAN);
+        int[] sources = {0, 1, 2, 3, 0x0103, 3};
+        String[] sourceLabels = {"ANALOG INPUT", "PINK NOISE", "WHITE NOISE", "SINE", "unknown", "SINE"};
+        int[] selectors = {17, 30, 0, 2, 17, 0x011E};
+        String[] frequencies = {"1KHz", "20KHz", "20Hz", "31.5Hz", "1KHz", "unknown"};
+        var reader = new ReadOnlySnapshotReader();
+        var mapper = new ObjectMapper();
+
+        try (var session = new UsbDspSession(Optional.empty(), selector -> transport)) {
+            for (int variant = 0; variant < sources.length; variant++) {
+                buffer.putShort(420, (short) sources[variant]);
+                buffer.putShort(422, (short) selectors[variant]);
+                var dump = reader.dump(session, null);
+                String report = SnapshotAnalysis.decode(SnapshotFiles.read(mapper.readTree(dump.toJson())));
+                assertTrue(report.contains("""
+                        ## Test tone
+
+                        | Setting | Value | Raw word | Read position |
+                        | --- | --- | --- | --- |
+                        | Test tone source | %s | 0x%04X | 0x08+0x14/2 |
+                        | Stored test tone sine frequency | %s | 0x%04X | 0x08+0x16/2 |
+                        """.formatted(sourceLabels[variant], sources[variant], frequencies[variant], selectors[variant])), report);
+            }
+
+            var partialDump = reader.dump(session, 7);
+            String partial = SnapshotAnalysis.decode(SnapshotFiles.read(mapper.readTree(partialDump.toJson())));
+            assertTrue(partial.contains("| Test tone source | unknown | -- | 0x08+0x14/2 |"), partial);
+            assertTrue(partial.contains("| Stored test tone sine frequency | unknown | -- | 0x08+0x16/2 |"), partial);
+        }
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"4x4MINI V011", "4x4MINIPRO V0100"})
     void requiresAnExactMiniFirmwareBeforeInferringTheDumpRange(String firmware) {
         var transport = new MiniTransport(firmware, 30, 1);

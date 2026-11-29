@@ -79,8 +79,10 @@ appears in a separate table. The original editor's menu calls raw type 3
 respectively, following the editor graph and DSP coefficients. The dynamics
 table shows the four input gates and four output compressors, including their
 stored disabled states. `Limit` is the highest compressor ratio setting.
-Firmware replay and synthetic USB tests cover the configuration layout and
-decoded fields.
+The test-tone section shows the stored source and sine frequency. The
+frequency remains visible when an analog or noise source is selected. In sine
+mode, the selector sets the oscillator frequency. Firmware replay and
+synthetic USB tests cover the configuration layout and decoded fields.
 
 ## Capture evidence
 
