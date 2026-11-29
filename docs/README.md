@@ -1,9 +1,8 @@
 # DSP Raider documentation
 
-Commands in these guides run from the `tracks-dsp-raider` project directory
-unless another working directory is explicitly stated. Bash uses `\` for line
-continuation; in PowerShell, put commands on one line or use its continuation
-syntax.
+Commands in these guides run from the Raider checkout unless they specify a
+different working directory. Bash uses `\` for line continuation. In PowerShell,
+put commands on one line or use its continuation syntax.
 
 ## Start with your task
 
@@ -13,6 +12,7 @@ syntax.
 | look up a command or its exit code | [CLI reference](CLI.md) |
 | read the DSP or record GUI traffic | [Workflows](WORKFLOWS.md) |
 | build on Windows or read a DSP over USB | [Windows USB](USB-WINDOWS.md) |
+| record or analyze raw USB transfers | [Passive USB capture](USB-CAPTURE.md) |
 | connect my own stream/control client | [Proxy interfaces](https://github.com/DoctorRemoteControl/dsp408-proxy/blob/main/PROTOCOL.md) |
 | write a DSPD script | [DSPD syntax](../DSPD-SYNTAX.md) |
 | understand what the compiler can check | [DSPD check](DSPD-CHECK.md) |

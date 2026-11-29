@@ -12,8 +12,8 @@ source checkouts.
 
 ```powershell
 git clone https://github.com/DoctorRemoteControl/dsp408-protocol.git
-git clone https://github.com/DoctorRemoteControl/DSP408-Raider.git tracks-dsp-raider
-Set-Location .\tracks-dsp-raider
+git clone https://github.com/DoctorRemoteControl/DSP408-Raider.git
+Set-Location .\DSP408-Raider
 $protocolRevision = (Get-Content .\ci\protocol-revision -Raw).Trim()
 $protocolSource = (Resolve-Path ..\dsp408-protocol).Path
 git -C $protocolSource checkout --detach $protocolRevision
@@ -27,9 +27,11 @@ if ($LASTEXITCODE -ne 0) { throw "Raider verification failed" }
 $raider = (Resolve-Path .\target\dsp-raider.jar).Path
 ```
 
-The build installs the protocol and USB HID artifacts from the matching
-source revision. It uses saved or simulated data for verification. If you
-already have a current built JAR, set `$raider` to its path.
+The build installs the protocol and USB HID artifacts from the revision
+specified by Raider. That commit must be available in the protocol checkout.
+Maven resolves third-party dependencies on the first build. Verification uses
+saved or simulated data. If you already have a current built JAR, set `$raider`
+to its path.
 
 ## Read the device with Raider
 

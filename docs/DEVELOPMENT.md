@@ -4,8 +4,9 @@
 
 ## Building
 
-Requirements are JDK 21 and Maven. From the shared DSP408 workspace, one level
-above `tracks-dsp-raider`:
+Use JDK 21 and Maven. From the directory containing the shared DSP408
+workspace POM and its four Java checkouts, verify the workspace with this
+command.
 
 ```bash
 mvn -B -ntp verify
@@ -15,14 +16,15 @@ The reactor includes the Controller and the shared protocol modules. The
 shared POM is an aggregator and does not replace their existing parents. It
 changes no running services and installs no Karaf features.
 
-For individual builds of the independent repositories in the DSP408 workspace:
+For individual builds, run the relevant commands from the same workspace
+directory.
 
 ```bash
 mvn -B -ntp -f dsp408-protocol/pom.xml install
 mvn -B -ntp -f dsp408-protocol/dsp408-usb-hid/pom.xml install
-mvn -B -ntp -f tracks-dsp-raider/pom.xml verify
-mvn -B -ntp -f tracks-dsp-proxy/pom.xml verify
-mvn -B -ntp -f DSP408Controller/dsp408-parent/pom.xml verify
+mvn -B -ntp -f DSP408-Raider/pom.xml verify
+mvn -B -ntp -f dsp408-proxy/pom.xml verify
+mvn -B -ntp -f Open-DSP408-Controller/dsp408-parent/pom.xml verify
 ```
 
 The first two commands install the shared protocol and USB HID artifacts for
@@ -34,12 +36,11 @@ Raider JARs and their entry classes. Build outputs are in `target/`.
 
 For a standalone Raider checkout, [Contributing](../CONTRIBUTING.md) documents
 `bash ci/verify.sh`. It requires a sibling `dsp408-protocol` source checkout or
-`DSP408_PROTOCOL_DIR`, installs the shared library and then verifies Raider.
-The protocol artifact is not published by this repository. The GitHub Actions
-workflow locks its source revision in `ci/protocol-revision` and fetches that
-exact commit from the independent public protocol repository. Local
-`ci/verify.sh` builds the supplied checkout rather than fetching or enforcing
-that revision. See the [project license](../LICENSE) and the [contribution policy](../CONTRIBUTING.md).
+`DSP408_PROTOCOL_DIR`, installs the shared protocol and USB HID artifacts and
+then verifies Raider. GitHub Actions checks out the protocol exactly at
+`ci/protocol-revision`. Local `ci/verify.sh` uses the source state supplied by
+the caller. Check out the pinned commit before running it to reproduce the
+hosted dependency build. [Contributing](../CONTRIBUTING.md#automated-verification)
 
 ## Packages and data flow
 

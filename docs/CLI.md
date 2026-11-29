@@ -2,7 +2,7 @@
 
 [Overview](README.md) · [Workflows](WORKFLOWS.md) · [Development](DEVELOPMENT.md)
 
-Run all commands from `tracks-dsp-raider` after building. The current common
+Run all commands from the Raider checkout after building. The current common
 entry point is `target/dsp-raider.jar`. Older imported JARs in the project root
 are not updated by the build.
 
@@ -12,9 +12,9 @@ java -jar target/dsp-raider.jar --help
 
 ## Commands and options
 
-`usb-devices` lists local HID interfaces on Linux and Windows. `usb-decode`
-analyzes saved USB traffic without opening a DSP session. See
-[Passive USB capture](USB-CAPTURE.md).
+`usb-devices` lists local HID interfaces on Linux and Windows. `capture`
+receives proxy events. `usb-decode` analyzes previously recorded USB transfers
+in a PCAP or PCAPNG file. [Passive USB capture](USB-CAPTURE.md)
 
 | Command | Required options | Other options | Access |
 | --- | --- | --- | --- |
@@ -75,13 +75,16 @@ contains source positions. Functions are not invoked even when the script
 contains `connect`, `write`, `sleep` or `saveText`.
 Limits and JSON format: [DSPD check](DSPD-CHECK.md).
 
-`decode` recognizes a capture by its `type: "capture"` field; otherwise it
-expects a successful snapshot. DSP408 V0104 and FIR408 V0113P/V0115P report
-linked peers, the mask owner and the original stored word for each channel.
-An incomplete or contradictory link bank reports unknown group membership and
-retains the available raw words. Each bank is checked independently. The
-detailed FIR408 V0113P tables require complete configuration memory. A partial
-snapshot still shows the link table and a raw block overview.
+`decode` recognizes a capture by its `type: "capture"` field and also accepts
+a successful snapshot. DSP204 and DSP206 V0104/V0104P, DSP408 V0104/V0104P,
+FIR408 V0113P/V0115P, `4x4MINI V010`, `4x4MINIPRO V010` and saved Matrix v1.0
+snapshots report linked peers, the mask owner and the original stored word
+for each physical channel. The earliest channel in a valid group holds its
+members' bits. The followers store zero. An incomplete or contradictory bank
+reports unknown group membership and retains the available raw words. Each
+bank is checked independently. The detailed FIR408 V0113P tables require
+complete configuration memory. A partial snapshot still shows the link table
+and a raw block overview.
 DSP408 V0104 also shows global EQ bypass masks, the delay display unit, matrix
 routing and gain for Out1–Out8, and high-pass and low-pass filters for all
 twelve channels. The crossover table shows the stored frequency, active slope
@@ -128,6 +131,17 @@ separate fields. The editor indicator also needs the output ratio byte
 from an observed configuration reply. Individual CLIP states are unknown.
 The shared Mini Pro/Amp updater does not identify the amplifier SKU.
 
+For the two Mini profiles, a snapshot reports the current configuration name
+from the first block. The capture decoders can label the recall, name and store
+requests and the addressed active slot reply when they have the corresponding
+device identity. The reply supplies separate evidence of the active slot.
+[Mini preset traffic and capture limits](USB-CAPTURE.md#mini-presets)
+
+For DSP408 V0104 captures, the classic catalog labels validated recall and
+preset-name requests. The FIR408 V0113P catalog has separate slot and directory
+evidence from original-editor and bench captures. Select the catalog for the
+observed identity. [Classic catalog](../DspLib-408.json) · [FIR408 catalog audit](FIR408-LIBRARY-AUDIT.md)
+
 For the `8x8Matrix V010` prefix accepted by the Matrix v1.0 editor, a
 59-byte meter reply shows eight inputs, eight outputs and the effect
 channel. The report labels this as the editor format and shows the raw
@@ -156,8 +170,8 @@ Both use 50 data bytes per preceding block. For `plan` and `apply`, the
 [parameter guide](PARAMETERS.md) lists supported changes and the evidence
 required for each profile.
 
-For captures, an explicitly selected field library supplements interpretation
-of write commands. Without `--lib`, output remains raw frame analysis:
+For captures, an explicitly selected field library supplements raw frame and
+identity-based analysis with catalog-specific command decoding.
 
 ```bash
 java -jar target/dsp-raider.jar decode \
@@ -222,6 +236,7 @@ java -jar target/dsp-raider.jar capture --out frames.json --duration-ms 5000
 | DSP206 V0104 / V0104P | 0x00..0x12 |
 | DSP408 | 0x00..0x1C |
 | FIR408 | 0x00..0x1F |
+| 4x4MINI V010 / 4x4MINIPRO V010 | 0x00..0x09 |
 | unknown | explicit `--end-block` required |
 
 `--end-block` always reads from block 0 and allows 0..31 inclusive. Model

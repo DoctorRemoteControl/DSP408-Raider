@@ -32,11 +32,13 @@ with `check` when working offline because it contains `connect`.
 
 ## 2. Read current state
 
-Start the proxy in its own open terminal with stream and control enabled:
-[complete startup command](https://github.com/DoctorRemoteControl/dsp408-proxy#start-for-raider).
-Set the target to your DSP address and port.
+### Through the proxy
 
-Then, in a second terminal in the Raider project:
+Start the proxy in its own open terminal with stream and control enabled. Set
+the target to your DSP address and port. [Proxy startup](https://github.com/DoctorRemoteControl/dsp408-proxy#start-for-raider)
+
+Run the following commands in a second terminal in the Raider project. They
+use the local proxy defaults.
 
 ```bash
 java -jar target/dsp-raider.jar connect
@@ -45,14 +47,34 @@ java -jar target/dsp-raider.jar dump --out before.json
 java -jar target/dsp-raider.jar decode --in before.json --out before-report.md
 ```
 
-The Windows software does not need to run. Control establishes a device session
-as needed; a ready session is reused. The dump chooses its block range from the
-detected model. For an unknown model, it requires an explicit `--end-block`;
-that still does not confirm any parameter mapping.
+Control establishes a device session as needed and reuses a ready session.
+The original editor is optional for these reads. When the proxy runs on another
+computer, pass its reachable stream and control addresses to Raider as separate
+host and port arguments. Replace `192.0.2.10` with the proxy address and use the
+ports that it listens on.
 
-On Linux or Windows, `connect`, `identify` and `dump` also accept
-`--transport usb`. Select the local DSP with the Linux path or Windows
-`selector` reported by `usb-devices`. See [USB options](CLI.md#commands-and-options).
+```sh
+java -jar target/dsp-raider.jar identify --stream-host 192.0.2.10 --stream-port 19081 --control-host 192.0.2.10 --control-port 19082
+```
+
+### Directly over USB
+
+On Linux or Windows, run the commands below with the DSP attached to the same
+computer as Raider. Use a new filename for the output snapshot.
+
+```sh
+java -jar target/dsp-raider.jar usb-devices
+java -jar target/dsp-raider.jar identify --transport usb
+java -jar target/dsp-raider.jar dump --transport usb --out before-usb.json
+```
+
+With more than one matching interface, add `--usb-device` followed by the
+Linux path or Windows `selector` reported by `usb-devices`. Linux requires
+read/write access to the HID node. [USB options](CLI.md#commands-and-options)
+
+The dump chooses its block range from the detected model. An unknown model
+requires an explicit `--end-block` for raw collection. Use the reported identity
+to select firmware-specific field evidence.
 
 A saved reference dump shows state at the time it was captured. Later change
 decisions require a fresh dump from the relevant device. Partial failures with
@@ -60,8 +82,9 @@ decisions require a fresh dump from the relevant device. Partial failures with
 
 ## 3. Record traffic passively
 
-A capture reads only the event stream. It initiates neither a dump nor a device
-action:
+`capture` records the proxy event stream while the editor or another client
+communicates with the DSP. To analyze FIR408 V0113P traffic with its field
+catalog, run the following commands.
 
 ```bash
 java -jar target/dsp-raider.jar capture --out frames.json --duration-ms 15000
@@ -75,6 +98,10 @@ filename or assumed device family.
 
 An empty capture can be correct when nobody communicates with the DSP during
 the time window. The proxy must stay open throughout recording.
+
+For raw USB transfers, record with Linux usbmon or Windows USBPcap and use
+`usb-decode` on the saved PCAP or PCAPNG. Direct `identify` and `dump` use the
+HID session for read requests and return structured responses. [Passive USB capture](USB-CAPTURE.md)
 
 ## 4. Compare with the original Windows software
 

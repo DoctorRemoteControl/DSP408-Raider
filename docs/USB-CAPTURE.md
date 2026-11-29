@@ -1,7 +1,9 @@
 # Passive USB capture and decoding
 
-Raider's USB discovery and capture analysis commands inspect local HID metadata
-and saved traces without opening an active DSP session.
+Linux usbmon and Windows USBPcap record raw USB transfers while a client uses
+the device. Raider's `usb-decode` analyzes that recording. For a current identity
+or configuration snapshot, Raider opens its own HID session and sends the
+corresponding read requests. [Direct USB reads](WORKFLOWS.md#directly-over-usb)
 
 The FIR408 V0113P bench used `Musicrown Dsp Process`, VID/PID `0168:0821`, with
 64-byte HID input/output reports. Confirm the firmware from the DSP identity

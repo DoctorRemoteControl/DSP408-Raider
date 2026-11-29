@@ -2,29 +2,32 @@
 
 [![Verify](https://github.com/DoctorRemoteControl/DSP408-Raider/actions/workflows/verify.yml/badge.svg)](https://github.com/DoctorRemoteControl/DSP408-Raider/actions/workflows/verify.yml)
 
-Java tool for **t.racks DSP204, DSP206, DSP408 and FIR408**. Read device state,
-investigate protocol traffic, compare saved snapshots, prepare changes, execute
-checked DSPD scripts and explicitly apply confirmed parameter changes.
+Java CLI for reading t.racks DSP configuration, decoding recorded traffic and
+comparing snapshots. Raider also checks and runs DSPD scripts and can plan or
+apply confirmed gain, mute and delay changes. Decoding depends on the model and
+firmware identified in the snapshot or capture. [Firmware and evidence](docs/CLI.md#check-analyze-and-plan-offline)
 
 ## Quick start without a DSP
 
-The standalone build uses JDK 21, Maven, Git and Bash. Windows users can
-follow the [PowerShell build](docs/USB-WINDOWS.md#build-the-jar-in-powershell).
-From a directory for both source checkouts, obtain the Raider checkout and the
-protocol revision in [`ci/protocol-revision`](ci/protocol-revision). In a local
-release assembly the sibling protocol checkout can be supplied directly. Once
-the exact revision is available on GitHub, these commands assemble the pair:
+Use JDK 21, Maven, Git and Bash for the standalone build. A Maven repository
+must provide the third-party dependencies on the first build. From a directory
+for both source checkouts, run the following commands. The protocol commit
+in [`ci/protocol-revision`](ci/protocol-revision) must be available in that
+checkout. Windows users can follow the [PowerShell build](docs/USB-WINDOWS.md#build-the-jar-in-powershell).
 
 ```bash
 git clone https://github.com/DoctorRemoteControl/dsp408-protocol.git
-git clone https://github.com/DoctorRemoteControl/DSP408-Raider.git tracks-dsp-raider
-cd tracks-dsp-raider
+git clone https://github.com/DoctorRemoteControl/DSP408-Raider.git
+cd DSP408-Raider
 git -C ../dsp408-protocol checkout --detach "$(cat ci/protocol-revision)"
 bash ci/verify.sh
 ```
 
-For an existing multi-project workspace, use its
-[build instructions](docs/DEVELOPMENT.md#building). Then, from `tracks-dsp-raider`:
+The script installs the pinned `dsp408-protocol` and `dsp408-usb-hid` modules
+in the local Maven repository before building Raider. For an existing
+multi-project workspace, see [Development](docs/DEVELOPMENT.md#building).
+
+Run these examples from the Raider checkout after building.
 
 ```bash
 java -jar target/dsp-raider.jar --help
@@ -37,10 +40,34 @@ java -jar target/dsp-raider.jar plan \
   --changes examples/change-preview.json
 ```
 
-The example snapshot contains synthetic FIR408 V0113P blocks. The requested
-changes are simulated. These commands open no device connection.
-The verification script installs the pinned protocol and USB HID modules
-before building Raider. See [Development](docs/DEVELOPMENT.md).
+The example snapshot contains synthetic FIR408 V0113P blocks. All these
+examples run offline. The `plan` command previews changes to that snapshot.
+
+## Read or capture a live device
+
+For a DSP connected directly over USB on Linux or Windows, start with discovery
+and identity, then save a configuration snapshot.
+
+```sh
+java -jar target/dsp-raider.jar usb-devices
+java -jar target/dsp-raider.jar identify --transport usb
+java -jar target/dsp-raider.jar dump --transport usb --out snapshot.json
+```
+
+With multiple devices, pass the Linux HID path or Windows `selector` from
+`usb-devices` as `--usb-device`. Linux hardware tests verified configuration
+reads on DSP408 V0104 and FIR408 V0113P. Windows CI verifies native library
+loading and HID enumeration. A physical DSP exchange on Windows remains
+unverified. [Windows USB guide](docs/USB-WINDOWS.md#read-the-device-with-raider)
+
+For a networked DSP, start the proxy with both JSON listeners enabled. Raider's
+default addresses are `127.0.0.1:19081` for stream and `127.0.0.1:19082` for
+control. With this setup, run `identify` or `dump` without `--transport usb`.
+[Proxy startup](https://github.com/DoctorRemoteControl/dsp408-proxy#start-for-raider)
+
+Use `capture` to record the proxy event stream while another client generates
+traffic. To record raw USB transfers, use Linux usbmon or Windows USBPcap and
+analyze the saved file with `usb-decode`. [Capture workflows](docs/WORKFLOWS.md#3-record-traffic-passively) · [Passive USB capture](docs/USB-CAPTURE.md)
 
 ## Which command should I use?
 
@@ -55,15 +82,11 @@ before building Raider. See [Development](docs/DEVELOPMENT.md).
 | `connect` | Check/establish readiness of the device session | proxy or USB on Linux and Windows |
 | `identify` | Read identity and system information | proxy or USB on Linux and Windows |
 | `dump` | Read the detected model's configuration | proxy or USB on Linux and Windows |
-| `capture` | Record a bounded section of the event stream | passive stream access only |
+| `capture` | Record a bounded section of the proxy event stream | passive proxy stream |
 | `usb-devices` | List matching local HID devices | Linux sysfs or Windows HID enumeration |
 | `usb-decode` | Analyze saved USB captures and retain unknown bytes | offline |
 
-Default proxy endpoints are `127.0.0.1:19081` (stream) and `127.0.0.1:19082` (control). The
-[proxy](https://github.com/DoctorRemoteControl/dsp408-proxy#start-for-raider) must have both listeners
-enabled. For a direct connection, use `--transport usb`. When selecting a
-device explicitly, pass its Linux path or Windows `selector` from
-`usb-devices` to `--usb-device`. See the [CLI reference](docs/CLI.md).
+The [CLI reference](docs/CLI.md) lists options, output formats and exit codes.
 
 ## Checking and running DSPD
 
@@ -141,6 +164,18 @@ against fresh state, then validates ACK and readback for each change. A failed
 write may already have effects; reports retain partial results and there is no
 retry or rollback. Existing writer tools and raw DSPD `write` keep their own
 behavior and do not automatically use this workflow.
+
+### Presets and link groups
+
+For `4x4MINI V010` and `4x4MINIPRO V010`, a snapshot shows the active
+configuration name and both channel link banks. Decoding a capture with a
+matching identity can label recall, name and store requests and the active slot
+reply. The slot reply supplies separate readback evidence. [Mini preset traffic](docs/USB-CAPTURE.md#mini-presets)
+
+Snapshot link reports include the stored masks and, in each complete and valid
+bank, the mask owner and linked peers. Profiles include DSP204 and DSP206
+V0104/V0104P, DSP408 V0104/V0104P, FIR408 V0113P/V0115P, the two Mini profiles,
+and saved Matrix v1.0 snapshots. [Link evidence](docs/CLI.md#check-analyze-and-plan-offline)
 
 ## Documentation
 
