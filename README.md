@@ -2,9 +2,9 @@
 
 [![Verify](https://github.com/DoctorRemoteControl/DSP408-Raider/actions/workflows/verify.yml/badge.svg)](https://github.com/DoctorRemoteControl/DSP408-Raider/actions/workflows/verify.yml)
 
-Java tool for **t.racks DSP408 and FIR408**: read device state, investigate
-protocol traffic, compare saved snapshots, prepare changes, execute checked
-DSPD scripts and explicitly apply confirmed parameter changes.
+Java tool for **t.racks DSP204, DSP206, DSP408 and FIR408**. Read device state,
+investigate protocol traffic, compare saved snapshots, prepare changes, execute
+checked DSPD scripts and explicitly apply confirmed parameter changes.
 
 ## Quick start without a DSP
 
@@ -48,7 +48,7 @@ before building Raider. See [Development](docs/DEVELOPMENT.md).
 | --- | --- | --- |
 | `check` | Statically check a complete DSPD script | offline; no execution |
 | `run` | Compile completely, then execute the checked AST | depends on script; can read/write device or files |
-| `apply` | Explicitly apply a change request with fresh-state, ACK and readback checks | active through proxy or Linux USB for FIR408 V0113P Out8 gain |
+| `apply` | Explicitly apply gain, mute or delay with fresh-state, ACK and readback checks | Proxy for confirmed channels on DSP204 and DSP206 V0104 or V0104P, DSP408 V0104, and FIR408 V0113P. Direct Linux USB for FIR408 V0113P Out8 gain. [Exact scope](docs/EXECUTION.md#apply-a-change-request) |
 | `decode` | Analyze a snapshot or capture | offline |
 | `diff` | Compare two snapshots as parameters and raw bytes | offline |
 | `plan` | Prepare gain/mute/delay changes with rounding and evidence status | offline; no transmission |
@@ -94,12 +94,21 @@ examples and known limits.
 ## Parameters and change planning
 
 Gain, mute and delay share definitions for the physical channels. The documented
-profiles are **DSP204 V0104**, **DSP206 V0104**, **DSP408 V0104** and
+profiles are **DSP204 and DSP206 V0104 and V0104P**, **DSP408 V0104** and
 **FIR408 V0113P**. DSP204 and DSP206 support configuration dumps and checked
 gain, mute and delay changes through the proxy. Their write layouts and linked
-channel effects were verified offline against the manufacturer firmware. Known
+channel effects were verified offline against all four manufacturer images. Known
 write formats and confirmed read positions have separate evidence. Unconfirmed,
 missing and invalid values remain explicitly marked.
+
+For DSP204 and DSP206 V0104 and V0104P, `dump` and `decode` read both
+crossover filters, eight input PEQ bands and nine output PEQ bands on every
+physical channel. Output rows show the two input assignments and mix gains.
+The compact dynamics report includes each input gate and each output
+compressor and limiter, with the stored bypass selections. The report shows each band's bypass and the channel-wide
+PEQ bypass separately. Capture decoding uses the compact selectors after
+observing the device identity. The `plan` and `apply` workflows cover gain,
+mute and delay changes on the supported firmware listed above.
 
 For FIR408 V0113P, gain, mute and delay positions are confirmed on all twelve
 channels. `plan` produces no payload for blocked or already unchanged fields.

@@ -24,7 +24,7 @@ public final class ChangePlanner {
         if (!version.strip().equalsIgnoreCase(request.deviceVersion()))
             throw new IllegalArgumentException("Requested device_version differs from snapshot: " + request.deviceVersion() + " / " + version);
         var profile = ParameterProfiles.forVersion(version);
-        boolean compact = DeviceIdentity.isCompactV0104(version);
+        boolean compact = DeviceIdentity.isCompactClassic(version);
         boolean v0104 = compact || "DSP408 V0104".equalsIgnoreCase(version.strip());
         var entries = new ArrayList<ChangePlan.Entry>();
         var groups = new HashMap<List<ParameterDefinition>, ChangePlan.Entry>();

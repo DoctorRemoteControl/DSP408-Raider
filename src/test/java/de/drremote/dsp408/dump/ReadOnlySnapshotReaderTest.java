@@ -106,7 +106,8 @@ class ReadOnlySnapshotReaderTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"DSP204 V0104,DSP204,14,24", "DSP206 V0104,DSP206,18,28"})
+    @CsvSource({"DSP204 V0104,DSP204,14,24", "DSP206 V0104,DSP206,18,28",
+            "DSP204 V0104P,DSP204,14,24", "DSP206 V0104P,DSP206,18,28"})
     void detectsCompactV0104AndReadsItsOwnConfiguration(String identity, String profile, int last, int lastBytes)
             throws Exception {
         version = identity;
@@ -123,14 +124,14 @@ class ReadOnlySnapshotReaderTest {
         assertEquals(profile, snapshot.identity().profile());
         String report = SnapshotAnalysis.decode(snapshot);
         assertTrue(report.contains("block 0x%02X: %d data bytes".formatted(last, lastBytes)), report);
-        assertFalse(report.contains("## Crossover"), report);
+        assertTrue(report.contains("## Crossover"), report);
         assertTrue(report.contains("## Gain / Mute / Delay"), report);
         ((com.fasterxml.jackson.databind.node.ObjectNode) dump).put("device_profile", "UNKNOWN");
         assertEquals(profile, SnapshotFiles.read(dump).identity().profile());
     }
 
     @ParameterizedTest
-    @CsvSource({"DSP204 V0104,14", "DSP206 V0104,18"})
+    @CsvSource({"DSP204 V0104,14", "DSP206 V0104,18", "DSP204 V0104P,14", "DSP206 V0104P,18"})
     void rejectsWrongCompactLastBlockLengthAndOversizedOverride(String identity, int last) throws Exception {
         version = identity;
         var reader = new ReadOnlySnapshotReader();

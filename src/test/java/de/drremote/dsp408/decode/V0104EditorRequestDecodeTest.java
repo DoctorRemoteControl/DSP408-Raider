@@ -101,6 +101,21 @@ class V0104EditorRequestDecodeTest {
         assertTrue(analog.details().contains("freq_sel    = 20KHz"), analog::format);
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {4, 6})
+    void validatesCompactToneWritesAgainstTheirCatalogProfile(int outputs) throws Exception {
+        var good = decoder.decode(frame("00 09 03 39 03 11", true), outputs);
+        assertTrue(good.matched(), good::format);
+        assertEquals("$.parameters.compact_classic_test_tone.write", good.parameterPath());
+        assertTrue(good.details().contains("freq_sel    = 1KHz"), good::format);
+        for (String encoded : new String[]{"00 09 03 39 04 11", "00 09 03 39 03 1F", "00 09 04 39 03 11 00"}) {
+            var malformed = decoder.decode(frame(encoded, true), outputs);
+            assertFalse(malformed.matched(), malformed::format);
+        }
+        assertFalse(decoder.decode(frame("00 09 03 39 03 11", false), outputs).matched());
+        assertFalse(decoder("DspLib-408-fir.json").decode(frame("00 09 03 39 03 11", true), outputs).matched());
+    }
+
     @Test void rejectsBadChecksumForV0104Request() throws IOException {
         var result = decoder.decode(frame("00 01 03 49 00 01", false));
         assertFalse(result.matched(), result::format);

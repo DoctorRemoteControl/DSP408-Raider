@@ -137,8 +137,8 @@ The shared `ChangeApplier` performs these steps:
 UNCHANGED entries send nothing. A nonempty all-UNCHANGED request still checks
 fresh state. An empty request succeeds without live reads or writes.
 
-DSP204 and DSP206 V0104 accept checked gain, mute and delay application through
-the proxy. They require a complete baseline for the request. Fresh state must
+DSP204 and DSP206 V0104 and V0104P accept checked gain, mute and delay application
+through the proxy. They require a complete baseline for the request. Fresh state must
 match every configuration byte. After each ACK, the complete readback must
 match the expected change on the selected channel and all of its linked
 channels. The expected change to a mute word preserves the other bits.

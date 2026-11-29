@@ -17,14 +17,16 @@ classes for now.
 
 Gain is calculated as `raw / 2 − 60` up to raw value 80 and `raw / 10 − 28`
 above that. The planner rounds gain and FIR408 V0113P delay to the nearest
-representable raw value. For DSP204/206/408 V0104 delay it truncates `ms × 96` to an
+representable raw value. On DSP204 and DSP206 V0104 or V0104P and DSP408 V0104,
+delay conversion truncates `ms × 96` to an
 integer, so 1.007 ms encodes as 96 ticks, or 1.000 ms. Explicit application
 uses the same planned value. Invalid values, NaN and infinity are rejected.
 `writePayload` creates bytes without opening a session.
 
 ## Confirmation and firmware
 
-Read positions apply to `DSP204 V0104`, `DSP206 V0104`, `DSP408 V0104` and `FIR408 V0113P`. Other
+Read positions apply to DSP204 and DSP206 V0104 or V0104P,
+`DSP408 V0104` and `FIR408 V0113P`. Other
 firmware receives no inherited values presented as confirmed. The detailed
 older FIR memory decoder also applies only to V0113P.
 
@@ -46,7 +48,9 @@ data offset 32 and eight output bits at data offset 34 in block 0x1C. For DSP408
 delay InB/InC and mute Out5–Out8 remain unconfirmed.
 All positions use data offsets **excluding** the five-byte response header.
 
-### DSP204 and DSP206 V0104
+<a name="dsp204-and-dsp206-v0104"></a>
+
+### DSP204 and DSP206
 
 Both editors use two input records starting at byte 16 with a stride of
 140, followed by output records starting at byte 296 with a stride of 100.
@@ -56,8 +60,8 @@ output records and store independent input and output masks.
 
 | Model | Inputs | Outputs | Last block | Final data bytes | Input/output mute addresses |
 | --- | ---: | ---: | ---: | ---: | --- |
-| DSP204 V0104 | 2 | 4 | 0x0E | 24 | 696 / 698 |
-| DSP206 V0104 | 2 | 6 | 0x12 | 28 | 896 / 898 |
+| DSP204 V0104 and V0104P | 2 | 4 | 0x0E | 24 | 696 / 698 |
+| DSP206 V0104 and V0104P | 2 | 6 | 0x12 | 28 | 896 / 898 |
 
 The original editors stop their configuration scans at the stated blocks.
 The manufacturer firmware block builders at DSP204 `0xA9BC` and DSP206
@@ -66,8 +70,8 @@ The manufacturer firmware block builders at DSP204 `0xA9BC` and DSP206
 
 Input selectors are 0 and 1. Output selectors are 2–5 on DSP204 and 2–7 on
 DSP206. Firmware emulation verified writes and restores for gain, mute, delay
-and polarity on every physical channel. In both firmwares, the first
-out-of-range selector returned the standard ACK and affected the last output.
+and polarity on every physical channel on both firmware variants. On V0104,
+the first out-of-range selector returned the standard ACK and affected the last output.
 Raider's checked writer offers gain, mute and delay and validates the
 channel against the identified model. Each mute word holds the complete mask
 with one assigned bit per physical channel.
@@ -84,6 +88,58 @@ For typed millisecond delay, the DSP204 v1.05 editor multiplies by 96 at
 `0x421222` and converts toward zero in `0x75351C`. The DSP206 v1.05 editor
 does the same at `0x421236` and `0x752EB8`. For example, 1.01 ms is encoded
 as 96 ticks. Saved dumps must use one unit address throughout.
+
+Each PEQ band stores gain and frequency as u16le words followed by one byte
+each for Q and type. Input bands start at data byte 94 with a channel stride
+of 140. Output bands start at data byte 316 with a channel stride of 100.
+Eight input bands and nine output bands occupy six bytes each. Some records
+span two response blocks. The 16-bit band bypass words begin at byte 700
+for DSP204 and byte 900 for DSP206 in dense selector order. Separate input
+and output global PEQ bypass words are at 718/720 and 922/924 respectively.
+
+The editors send band edits with command `0x33` and channel-wide bypass
+with `0x3C`. Typed band gain uses `trunc(dB × 10) + 120`.
+For example, +3.19 dB is stored as +3.1 dB and −3.19 dB as −3.1 dB.
+Firmware emulation confirmed the two settings propagate independently
+to linked channels. It also confirmed that out-of-range band
+numbers can return ACK and overwrite other settings. Raider validates the
+model's physical channels and band count before interpreting captured writes.
+
+The compact routing row begins at data byte `304 + 100 × outputIndex`, where
+the first output index is zero. The three u16le words are the full route
+mask, InA gain and InB gain. Routes use bits 0–1. Gain uses the same
+editor scale as DSP408 V0104, with raw values 0–280. A stored mix gain
+remains visible when its route is off. The firmware sets the audio
+coefficient to zero for an unassigned input or gain raw 0.
+
+Command `0x3A` replaces the entire route word using a mask byte. Command
+`0x41` changes one mix-gain word using an input index of 0 or 1. Both use a
+dense output selector starting at 2 and affect only that output, including
+linked outputs. Invalid inputs can receive ACK and change the adjoining
+crossover fields. Snapshot reports keep all stored route bits and mark gain
+words outside the editor range invalid.
+
+The input gate stores attack, release, hold and threshold as four u16le
+words at `24 + 140 × inputIndex`. The output compressor stores ratio,
+attack, release, knee and threshold at `370 + 100 × outputIndex`. The
+four limiter words at `380 + 100 × outputIndex` contain attack, release,
+knee and threshold. DSP firmware uses a fixed limiter ratio. Gate threshold
+raw 0, compressor ratio raw 0 and limiter threshold raw 220 select bypass.
+
+Writes use `0x3E` for gate, `0x30` for output compressor and `0x3F` for
+limiter. All three propagate to the selected channel's link group in the
+firmware. Selector validation is essential. On these models a compressor
+request with an input selector can return an ordinary ACK and alter an
+output compressor. Raider decodes the compact forms with the observed
+firmware identity and the classic catalog.
+
+DSP204 and DSP206 V0104 and V0104P expose the global test-tone source and
+stored sine selector in two little-endian words in the final block.
+DSP204 uses `0x0E` data offsets 12 and 14. DSP206 uses `0x12` offsets 16
+and 18. Source values 0–3 select analog input, pink noise, white noise or
+sine. The 31 sine selectors run from 20 Hz to 20 kHz. Command `0x39` carries
+both values as bytes. Raider labels the snapshot settings and decodes
+observed writes. [Classic field library](../DspLib-408.json)
 
 ## Sources
 

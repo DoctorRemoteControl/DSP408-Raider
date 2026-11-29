@@ -44,14 +44,15 @@ class CompactChangeApplierTest {
             });
 
     @ParameterizedTest
-    @CsvSource({"DSP204,4,724,05", "DSP206,6,928,07"})
-    void sendsTheLastPhysicalOutputSelectorAndVerifiesTheWholeDump(String model, int outputs, int size,
-                                                                   String selector) {
+    @CsvSource({"DSP204,V0104,4,724,05", "DSP206,V0104,6,928,07",
+            "DSP204,V0104P,4,724,05", "DSP206,V0104P,6,928,07"})
+    void sendsTheLastPhysicalOutputSelectorAndVerifiesTheWholeDump(String model, String firmware,
+                                                                   int outputs, int size, String selector) {
         var memory = settings(outputs, size);
-        var baseline = snapshot(model, memory);
+        var baseline = snapshot(model, firmware, memory);
         reads.add(baseline);
         memory.putShort(388 + 100 * (outputs - 1), (short) 220);
-        reads.add(snapshot(model, memory));
+        reads.add(snapshot(model, firmware, memory));
         var result = applier.apply(session, baseline, changes(baseline, gain(outputs + 3, -6)));
         assertTrue(result.ok(), result::error);
         assertEquals(List.of("00 01 04 34 " + selector + " DC 00"), writes);
@@ -184,6 +185,10 @@ class CompactChangeApplierTest {
     }
 
     private static Snapshot snapshot(String model, ByteBuffer memory) {
+        return snapshot(model, "V0104", memory);
+    }
+
+    private static Snapshot snapshot(String model, String firmware, ByteBuffer memory) {
         var blocks = new TreeMap<Integer, ProxyResponse>();
         for (int offset = 0; offset < memory.capacity(); offset += 50) {
             int size = Math.min(50, memory.capacity() - offset);
@@ -196,7 +201,7 @@ class CompactChangeApplierTest {
             System.arraycopy(memory.array(), offset, payload, 5, size);
             blocks.put(index, new ProxyResponse(DspFrameCodec.encode(payload), payload, true));
         }
-        return new Snapshot(new DeviceIdentity(model, model + " V0104", blocks.lastKey()), blocks);
+        return new Snapshot(new DeviceIdentity(model, model + " " + firmware, blocks.lastKey()), blocks);
     }
 
     private static ParameterChange gain(int channel, double db) {

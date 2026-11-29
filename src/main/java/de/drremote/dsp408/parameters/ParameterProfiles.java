@@ -13,6 +13,8 @@ public final class ParameterProfiles {
     private static final ParameterProfile FIR_PROFILE=build(true);
     private static final ParameterProfile DSP204_PROFILE = buildCompact("DSP204 V0104", 4);
     private static final ParameterProfile DSP206_PROFILE = buildCompact("DSP206 V0104", 6);
+    private static final ParameterProfile DSP204_P_PROFILE = buildCompact("DSP204 V0104P", 4);
+    private static final ParameterProfile DSP206_P_PROFILE = buildCompact("DSP206 V0104P", 6);
     private ParameterProfiles() { }
 
     public static Optional<ParameterProfile> forVersion(String version) {
@@ -21,15 +23,17 @@ public final class ParameterProfiles {
             case "DSP408 V0104" -> Optional.of(DSP_PROFILE);
             case "DSP204 V0104" -> Optional.of(DSP204_PROFILE);
             case "DSP206 V0104" -> Optional.of(DSP206_PROFILE);
+            case "DSP204 V0104P" -> Optional.of(DSP204_P_PROFILE);
+            case "DSP206 V0104P" -> Optional.of(DSP206_P_PROFILE);
             case "FIR408 V0113P" -> Optional.of(FIR_PROFILE);
             default -> Optional.empty();
         };
     }
 
     private static ParameterProfile buildCompact(String version, int outputs) {
-        String source = "docs/PARAMETERS.md#dsp204-and-dsp206-v0104";
+        String source = "docs/PARAMETERS.md#dsp204-and-dsp206";
         var read = new Evidence(Evidence.Level.CONFIRMED, source, "decoded_from_" + version.replace(' ', '_'));
-        var write = new Evidence(Evidence.Level.CONFIRMED, source, "emulated_v0104_full_configuration_readback");
+        var write = new Evidence(Evidence.Level.CONFIRMED, source, "emulated_native_full_configuration_readback");
         var definitions = new ArrayList<ParameterDefinition>();
         int inputMute = 296 + 100 * outputs;
         for (int input = 0; input < 2; input++) {

@@ -82,8 +82,22 @@ bypass masks, the delay display unit, matrix routing and gain for Out1–Out8,
 and high-pass and low-pass filters for all twelve channels. The crossover
 table shows the stored frequency, active slope or bypass, and raw positions.
 Bypassed filters retain their frequency. Mode zero supplies no slope.
-The matrix shows the full 16-bit route word, the inputs selected by bits 0–3
-and the four stored gains per output in dB with their raw values. Gain words
+DSP204 and DSP206 V0104 and V0104P show the same crossover fields using
+their compact memory layout and two inputs with four or six outputs.
+Their matrix reports display the two active route bits, the full stored
+route word and both mix gains for every output. An observed compact identity
+and the classic catalog also enable decoding of matrix routing and gain
+writes in captures. Compact input gate and output compressor and limiter
+records also appear in dumps. Matching captures decode the three write
+forms after observing the compact identity. The report distinguishes stored
+bypass settings from activity in meter replies.
+The PEQ table includes frequency, gain, Q, filter type and band bypass for
+eight bands per input and nine per output. Channel-wide PEQ bypass is shown
+in its own table. With the classic catalog and a preceding device identity
+for the same address, captures decode the compact per-band and channel-wide
+PEQ writes as well.
+The DSP408 V0104 matrix shows the full 16-bit route word, the inputs selected
+by bits 0–3 and the four stored gains per output in dB with their raw values. Gain words
 above 280 are marked invalid and retain their raw values. Use
 `--lib DspLib-408.json` to select an explicit V0104 catalog. Fields that depend
 on missing blocks are shown as unknown. All profiles retain a raw block overview
@@ -121,6 +135,11 @@ is based on the original Windows editor.
 When decoding a capture with a FIR408 V0113P catalog, the crossover write
 decoder recognizes output selectors and reports the Q byte. The historical
 short form can change the stored Q, even if the DSP acknowledges the write.
+With `--lib DspLib-408.json`, an observed DSP204 or DSP206 V0104/V0104P
+identity selects the compact format for crossover, gain, mute and delay
+requests at that device address. Selector 2 is Out1. Values beyond the
+physical channel range or the editor's parameter ranges are reported as
+unknown.
 
 `dump` uses the recognized device identity to select the configuration range.
 DSP408 V0104 reads through `0x1C` with 48 data bytes in the last block.
@@ -191,8 +210,8 @@ java -jar target/dsp-raider.jar capture --out frames.json --duration-ms 5000
 
 | Detected model | Default `dump` range |
 | --- | --- |
-| DSP204 V0104 | 0x00..0x0E |
-| DSP206 V0104 | 0x00..0x12 |
+| DSP204 V0104 / V0104P | 0x00..0x0E |
+| DSP206 V0104 / V0104P | 0x00..0x12 |
 | DSP408 | 0x00..0x1C |
 | FIR408 | 0x00..0x1F |
 | unknown | explicit `--end-block` required |
@@ -201,7 +220,7 @@ java -jar target/dsp-raider.jar capture --out frames.json --duration-ms 5000
 detection for a dump and exact firmware approval for a parameter catalog are
 separate decisions. A readable model does not by itself have confirmed
 gain/mute/delay mappings. A DSP408 V0104 configuration contains 28 blocks of
-50 data bytes and 48 data bytes in block `0x1C`. The DSP204 and DSP206 V0104
+50 data bytes and 48 data bytes in block `0x1C`. The DSP204 and DSP206 V0104/V0104P
 final blocks contain 24 and 28 data bytes respectively. Decode, plan and apply
 validate the size and index of each supplied block for these models. Decode
 and plan can work with partial snapshots. Checked DSP204/206 application

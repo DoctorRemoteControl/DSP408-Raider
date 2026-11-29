@@ -7,8 +7,11 @@ import de.drremote.dsp408.model.ProxyResponse;
 import de.drremote.dsp408.protocol.DspFrameCodec;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.TreeMap;
 
@@ -250,6 +253,175 @@ class V0104SnapshotReadbackTest {
         assertFalse(report.contains("## Matrix routing and gain"), report);
         assertFalse(report.contains("## Crossover"), report);
         assertTrue(report.contains("Raw block overview"), report);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"4, V0104", "4, V0104P", "6, V0104", "6, V0104P"})
+    void compactSnapshotsUseTheirOwnOutputPositions(int outputs, String firmware) throws IOException {
+        String name = "DSP20" + outputs;
+        var identity = DeviceIdentity.fromPayload(("\0\0\0\0" + name + " " + firmware)
+                .getBytes(StandardCharsets.US_ASCII));
+        assertEquals(name, identity.profile());
+        assertEquals(outputs * 2 + 6, identity.lastBlock());
+        assertTrue(DeviceIdentity.isCompactClassic(identity.version()));
+        var blocks = new TreeMap<Integer, ProxyResponse>();
+        for (int block : new int[] {2, 5, 6, 8, 10, 12, 14, 16}) {
+            if (block >= identity.lastBlock()) continue;
+            byte[] payload = new byte[55];
+            payload[0] = 1;
+            payload[2] = 52;
+            payload[3] = 0x24;
+            payload[4] = (byte) block;
+            blocks.put(block, response(payload));
+            int offset = block == 2 ? 42 : block == 5 ? 32 : 10;
+            setWord(blocks, block, offset, 170);
+            setWord(blocks, block, offset + 2, 300);
+            setWord(blocks, block, offset + 4, 0x0014);
+        }
+        blocks.remove(5);
+
+        String report = SnapshotAnalysis.decode(new Snapshot(identity, blocks));
+
+        assertEquals(outputs + 1, report.lines().filter(row ->
+                row.contains("| High-pass | 1.00 kHz | active | LR -48 | 0x00AA | 0x14 |")).count(), report);
+        assertEquals(outputs + 1, report.lines().filter(row ->
+                row.contains("| Low-pass | 20.16 kHz | bypass | -- | 0x012C | 0x00 |")).count(), report);
+        assertTrue(report.contains("| InB | High-pass | unknown | unknown |"), report);
+        assertTrue(report.contains("| Out%d | High-pass | 1.00 kHz | active | LR -48 | 0x00AA | 0x14 | 0x%02X+0x0A/2 |"
+                .formatted(outputs, 4 + 2 * outputs)), report);
+        assertFalse(report.contains("| InC | High-pass"), report);
+        assertFalse(report.contains("| Out" + (outputs + 1) + " | High-pass"), report);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"4, V0104, 14, 24, 18", "6, V0104P, 18, 28, 22"})
+    void compactPeqReadsAcrossBlocksAndReportsSeparateBypasses(int outputs, String firmware,
+                                                               int last, int lastSize, int globalOffset) throws IOException {
+        String model = "DSP20" + outputs;
+        var identity = new DeviceIdentity(model, model + " " + firmware, last);
+        var blocks = new TreeMap<Integer, ProxyResponse>();
+        for (int block : new int[] {6, 7, last}) {
+            int size = block == last ? lastSize : 50;
+            byte[] reply = new byte[5 + size];
+            reply[0] = 1;
+            reply[2] = (byte) (size + 2);
+            reply[3] = 0x24;
+            reply[4] = (byte) block;
+            blocks.put(block, response(reply));
+        }
+        setWord(blocks, 6, 46, 132);
+        setWord(blocks, 6, 48, 170);
+        setWord(blocks, 7, 0, 0x030A);
+        setWord(blocks, last, 4, 0x8020);
+        setWord(blocks, last, globalOffset, 0x8002);
+        setWord(blocks, last, globalOffset + 2, 1 << (outputs - 1));
+
+        String report = SnapshotAnalysis.decode(new Snapshot(identity, blocks));
+
+        assertEquals(16 + 9L * outputs, report.lines().filter(line -> line.contains("| PEQ")).count(), report);
+        assertTrue(report.contains("| Out1 | PEQ6 | 1.2 dB | 1.00 kHz | 0.70 | LP -6dB | bypass | 0x0084 | 0x00AA | 0x0A |"), report);
+        assertTrue(report.contains("| Out1 | PEQ7 | -12.0 dB | 19.7 Hz | 0.40 | Peak | active |"), report);
+        assertTrue(report.contains("| InB | bypass | 0x8002 |"), report);
+        assertTrue(report.contains("| Out1 | active | 0x%04X |".formatted(1 << (outputs - 1))), report);
+        assertTrue(report.contains("| Out%d | bypass |".formatted(outputs)), report);
+        assertFalse(report.contains("| InC | PEQ"), report);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"4, V0104", "4, V0104P", "6, V0104", "6, V0104P"})
+    void compactMatrixShowsTwoSourcesAndRetainsUnknownRouteBits(int outputs, String firmware) throws IOException {
+        String model = "DSP20" + outputs;
+        var identity = new DeviceIdentity(model, model + " " + firmware, outputs * 2 + 6);
+        int lastOutputBlock = 4 + 2 * outputs;
+        var blocks = new TreeMap<Integer, ProxyResponse>();
+        for (int block : new int[]{6, lastOutputBlock}) {
+            byte[] payload = new byte[55];
+            payload[0] = 1;
+            payload[2] = 52;
+            payload[3] = 0x24;
+            payload[4] = (byte) block;
+            blocks.put(block, response(payload));
+        }
+        setWord(blocks, 6, 4, 0x0003);
+        setWord(blocks, 6, 6, 80);
+        setWord(blocks, 6, 8, 281);
+        setWord(blocks, lastOutputBlock, 4, 0x8002);
+        setWord(blocks, lastOutputBlock, 6, 0);
+        setWord(blocks, lastOutputBlock, 8, 280);
+
+        String report = SnapshotAnalysis.decode(new Snapshot(identity, blocks));
+
+        assertTrue(report.contains("| Out1 | InA + InB | 0x0003 | 0x06+0x04/2 | -20.0 dB (raw 80) | invalid (raw 281) |"), report);
+        assertTrue(report.contains("| Out2 | unknown | -- | 0x08+0x04/2 | unknown | unknown |"), report);
+        assertTrue(report.contains("| Out%d | InB | 0x8002 | 0x%02X+0x04/2 | -60.0 dB (raw 0) | 0.0 dB (raw 280) |"
+                .formatted(outputs, lastOutputBlock)), report);
+        assertFalse(report.contains("InC gain"), report);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"4, V0104", "4, V0104P", "6, V0104", "6, V0104P"})
+    void compactDynamicsKeepsStoredBypassSelectorsAndUnknownWords(int outputs, String firmware) throws IOException {
+        String model = "DSP20" + outputs;
+        var identity = new DeviceIdentity(model, model + " " + firmware, outputs * 2 + 6);
+        int lastOutputBlock = 5 + 2 * outputs;
+        var blocks = new TreeMap<Integer, ProxyResponse>();
+        for (int block : new int[]{3, lastOutputBlock}) {
+            byte[] payload = new byte[55];
+            payload[0] = 1;
+            payload[2] = 52;
+            payload[3] = 0x24;
+            payload[4] = (byte) block;
+            blocks.put(block, response(payload));
+        }
+        setWord(blocks, 3, 14, 4);
+        setWord(blocks, 3, 16, 99);
+        setWord(blocks, 3, 18, 9);
+        setWord(blocks, 3, 20, 60);
+        int[] dynamics = {5, 7, 199, 2, 160, 9, 2999, 13, 220};
+        for (int word = 0; word < dynamics.length; word++) {
+            setWord(blocks, lastOutputBlock, 20 + 2 * word, dynamics[word]);
+        }
+
+        String report = SnapshotAnalysis.decode(new Snapshot(identity, blocks));
+
+        assertTrue(report.contains("| InB | Gate | -60.0 dB (raw 60) | 5 ms (raw 4) | 100 ms (raw 99) | 10 ms (raw 9) | -- | -- | off |"), report);
+        assertTrue(report.contains("| Out%d | Compressor | -10.0 dB (raw 160) | 8 ms (raw 7) | 200 ms (raw 199) |"
+                .formatted(outputs)), report);
+        assertTrue(report.contains("| Out%d | Limiter | 20.0 dB (raw 220) | 10 ms (raw 9) | 3000 ms (raw 2999) | -- | invalid (raw 13) | fixed Limit | on |"
+                .formatted(outputs)), report);
+        assertTrue(report.contains("| InA | Gate | unknown | unknown |"), report);
+        assertFalse(report.contains("| InC | Gate |"), report);
+        assertFalse(report.contains("| InB | Compressor |"), report);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"4, V0104, 14, 24, 12", "4, V0104P, 14, 24, 12",
+            "6, V0104, 18, 28, 16", "6, V0104P, 18, 28, 16"})
+    void readsCompactToneWordsWithoutConfusingThePeqMasks(int outputs, String firmware, int block,
+                                                         int length, int offset) throws IOException {
+        String model = "DSP20" + outputs;
+        var identity = new DeviceIdentity(model, model + " " + firmware, block);
+        var blocks = new TreeMap<Integer, ProxyResponse>();
+        byte[] payload = new byte[length + 5];
+        payload[0] = 1;
+        payload[2] = (byte) (length + 2);
+        payload[3] = 0x24;
+        payload[4] = (byte) block;
+        blocks.put(block, response(payload));
+        setWord(blocks, block, offset - 2, 0x007F);
+        setWord(blocks, block, offset, 3);
+        setWord(blocks, block, offset + 2, 17);
+        var report = SnapshotAnalysis.decode(new Snapshot(identity, blocks));
+        assertTrue(report.contains("| Test tone source | SINE | 0x0003 | 0x%02X+0x%02X/2 |"
+                .formatted(block, offset)), report);
+        assertTrue(report.contains("| Stored test tone sine frequency | 1KHz | 0x0011 | 0x%02X+0x%02X/2 |"
+                .formatted(block, offset + 2)), report);
+
+        setWord(blocks, block, offset, 0x0103);
+        setWord(blocks, block, offset + 2, 0x0111);
+        report = SnapshotAnalysis.decode(new Snapshot(identity, blocks));
+        assertTrue(report.contains("| Test tone source | invalid | 0x0103 |"), report);
+        assertTrue(report.contains("| Stored test tone sine frequency | invalid | 0x0111 |"), report);
     }
 
     @Test void explicitCatalogMustMatchTheFirmwareAndStayInsideTheFinalBlock(@TempDir Path temp) throws IOException {

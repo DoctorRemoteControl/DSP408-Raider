@@ -2,6 +2,7 @@ package de.drremote.dsp408.decode;
 
 import de.drremote.dsp408.dump.DumpByteReaders;
 import de.drremote.dsp408.model.SniffedFrame;
+import de.drremote.dsp408.parameters.CompactDynamics;
 import de.drremote.dsp408.parameters.FilterCatalog;
 import de.drremote.dsp408.parameters.ParameterKind;
 import de.drremote.dsp408.parameters.TestToneCatalog;
@@ -9,6 +10,7 @@ import de.drremote.dsp408.parameters.TestToneCatalog;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.OptionalInt;
 
 public final class WriteDecodeService {
     private static final double PEQ_GAIN_MIN_DB = -12.0;
@@ -27,6 +29,10 @@ public final class WriteDecodeService {
     }
 
     public WriteDecodeResult decode(SniffedFrame frame) {
+        return decode(frame, 0);
+    }
+
+    public WriteDecodeResult decode(SniffedFrame frame, int compactOutputs) {
         if (frame == null) {
             return unknown("null", "frame is null");
         }
@@ -46,38 +52,32 @@ public final class WriteDecodeService {
             case 0x38 -> ParameterKind.DELAY;
             default -> null;
         };
-        if(scalar!=null) {
-            int expectedLength = 5 + scalar.width();
-            if (payload.length != expectedLength || u8(payload, 2) != expectedLength - 3) {
-                return unknown(frame.commandHex(), "invalid " + scalar.label() + " payload length; payload=" + frame.payloadHex());
-            }
-            if (isDsp408V0104() && !validRequest(frame, payload, expectedLength)) {
-                return unknown(frame.commandHex(), "invalid V0104 " + scalar.label() + " request; payload=" + frame.payloadHex());
-            }
-            int channel=u8(payload,4);
-            int raw=scalar.width()==1 ? u8(payload,5) : u16le(payload,5);
-            if(channel>11 || raw>scalar.rawMaximum())
-                return unknown(frame.commandHex(),"invalid "+scalar.label()+" channel="+channel+" raw="+raw);
+        if (scalar != null) {
+            return decodeScalar(frame, payload, scalar, compactOutputs);
+        }
+
+        var dynamics = CompactDynamics.forCommand(command);
+        if (compactOutputs > 0 && dynamics != null) {
+            return decodeCompactDynamics(frame, payload, compactOutputs, dynamics);
         }
 
         return switch (command) {
-            case 0x15, 0x29, 0x2A, 0x3B, 0x3C, 0x49 -> decodeV0104EditorRequest(frame, payload, command);
+            case 0x15, 0x29, 0x2A, 0x3B, 0x49 -> decodeV0104EditorRequest(frame, payload, command);
+            case 0x3C -> compactOutputs > 0 ? decodeCompactPeqBypass(frame, payload, compactOutputs)
+                    : decodeV0104EditorRequest(frame, payload, command);
             case 0x20 -> decodeRecallPreset(payload, frame);
             case 0x21 -> decodeStorePresetSlot(payload, frame);
             case 0x26 -> decodeStorePresetName(payload, frame);
             case 0x30 -> decodeCompressor(payload, frame);
-            case 0x31, 0x32 -> decodeCrossoverRawView(payload, frame, command);
-            case 0x33 -> decodePeqRawView(payload, frame);
-            case 0x34 -> decodeGain(payload, frame.commandHex());
-            case 0x35 -> decodeMute(payload, frame.commandHex());
+            case 0x31, 0x32 -> decodeCrossoverRawView(payload, frame, command, compactOutputs);
+            case 0x33 -> decodePeqRawView(payload, frame, compactOutputs);
             case 0x36 -> decodePhase(payload, frame);
-            case 0x38 -> decodeDelay(payload, frame.commandHex());
-            case 0x39 -> decodeTestTone(payload, frame);
-            case 0x3A -> decodeMatrixRouting(payload, frame);
+            case 0x39 -> decodeTestTone(payload, frame, compactOutputs);
+            case 0x3A -> decodeMatrixRouting(payload, frame, compactOutputs);
             case 0x3D -> decodeChannelName(payload, frame);
             case 0x3E -> decodeGate(payload, frame.commandHex());
             case 0x3F -> decodeLimiter(payload, frame);
-            case 0x41 -> decodeMatrixGain(payload, frame);
+            case 0x41 -> decodeMatrixGain(payload, frame, compactOutputs);
             case 0x48 -> decodeGeqInput(payload, frame.commandHex());
             case 0x4B -> decodeFirGenerator(payload, frame.commandHex());
             case 0x4C -> decodeFirProcessingMode(payload, frame.commandHex());
@@ -85,6 +85,34 @@ public final class WriteDecodeService {
             case 0x4F -> decodeInputFirBypass(payload, frame);
             case 0x5B -> decodeExternalFirName(payload, frame.commandHex());
             default -> unknown(frame.commandHex(), "payload=" + frame.payloadHex());
+        };
+    }
+
+    private WriteDecodeResult decodeScalar(SniffedFrame frame, byte[] payload, ParameterKind kind, int compactOutputs) {
+        String command = frame.commandHex();
+        boolean compact = compactOutputs == 4 || compactOutputs == 6;
+        int expectedLength = 5 + kind.width();
+        if (payload.length != expectedLength || u8(payload, 2) != expectedLength - 3) {
+            return unknown(command, "invalid " + kind.label() + " payload length; payload=" + frame.payloadHex());
+        }
+        if (compact && !isDsp408V0104()) {
+            return unknown(command, "compact scalar decoding requires the DSP408 V0104 field library");
+        }
+        if (isDsp408V0104() && !validRequest(frame, payload, expectedLength)) {
+            return unknown(command, "invalid V0104 " + kind.label() + " request; payload=" + frame.payloadHex());
+        }
+        int selector = u8(payload, 4);
+        int raw = kind.width() == 1 ? u8(payload, 5) : u16le(payload, 5);
+        if (selector > (compact ? compactOutputs + 1 : 11) || raw > kind.rawMaximum()) {
+            return unknown(command, "invalid " + kind.label() + " channel=" + selector + " raw=" + raw);
+        }
+        String channel = lib.channelName(compact && selector >= 2 ? selector + 2 : selector);
+        String field = kind.name().toLowerCase(Locale.ROOT);
+        String path = compact ? "$.parameters.compact_channel_settings.write." + field : "$.parameters." + field + ".write";
+        return switch (kind) {
+            case GAIN -> decodeGain(command, path, channel, raw);
+            case MUTE -> decodeMute(command, path, channel, raw);
+            case DELAY -> decodeDelay(command, path, channel, raw);
         };
     }
 
@@ -350,14 +378,10 @@ public final class WriteDecodeService {
                 ));
     }
 
-    private WriteDecodeResult decodeMute(byte[] payload, String commandHex) {
-        requireLen(payload, 6, "mute");
-        int channel = u8(payload, 4);
-        int state = u8(payload, 5);
-        return match(commandHex, "$.parameters.mute.write",
-                "Mute " + lib.channelName(channel),
+    private WriteDecodeResult decodeMute(String commandHex, String path, String channel, int state) {
+        return match(commandHex, path, "Mute " + channel,
                 List.of(
-                        "channel = " + lib.channelName(channel),
+                        "channel = " + channel,
                         "state   = " + (state == 0 ? "unmute" : "mute"),
                         "raw     = " + state
                 ));
@@ -385,23 +409,23 @@ public final class WriteDecodeService {
                 ));
     }
 
-    private WriteDecodeResult decodeDelay(byte[] payload, String commandHex) {
-        requireLen(payload, 7, "delay");
-        int channel = u8(payload, 4);
-        int raw = u16le(payload, 5);
+    private WriteDecodeResult decodeDelay(String commandHex, String path, String channel, int raw) {
         double ms = ParameterKind.DELAY.rawToValue(raw);
 
-        return match(commandHex, "$.parameters.delay.write",
-                "Delay " + lib.channelName(channel),
+        return match(commandHex, path, "Delay " + channel,
                 List.of(
-                        "channel = " + lib.channelName(channel),
+                        "channel = " + channel,
                         "raw     = " + raw,
                         "ms      = " + format1(ms)
                 ));
     }
 
-    private WriteDecodeResult decodeTestTone(byte[] payload, SniffedFrame frame) {
+    private WriteDecodeResult decodeTestTone(byte[] payload, SniffedFrame frame, int compactOutputs) {
         String commandHex = frame.commandHex();
+        boolean compact = compactOutputs == 4 || compactOutputs == 6;
+        if (compact && !isDsp408V0104()) {
+            return unknown(commandHex, "compact test-tone decoding requires the ordinary DSP field library");
+        }
         if (payload.length < 6) {
             return unknown(commandHex, "invalid test tone payload length; payload=" + frame.payloadHex());
         }
@@ -412,8 +436,8 @@ public final class WriteDecodeService {
             return unknown(commandHex, "invalid V0104 test tone request; payload=" + frame.payloadHex());
         }
 
-        return match(commandHex, "$.parameters.test_tone_generator.write",
-                "Test tone",
+        return match(commandHex, compact ? "$.parameters.compact_classic_test_tone.write"
+                : "$.parameters.test_tone_generator.write", "Test tone",
                 List.of(
                         "source      = " + lib.testToneSource(source),
                         "source_raw  = " + source,
@@ -439,25 +463,31 @@ public final class WriteDecodeService {
                 ));
     }
 
-    private WriteDecodeResult decodeMatrixRouting(byte[] payload, SniffedFrame frame) {
+    private WriteDecodeResult decodeMatrixRouting(byte[] payload, SniffedFrame frame, int compactOutputs) {
         String commandHex = frame.commandHex();
         boolean ordinary = isDsp408V0104();
+        boolean compact = compactOutputs > 0;
+        if (compact && !ordinary) {
+            return unknown(commandHex, "compact matrix decoding requires the DSP408 V0104 field library");
+        }
         if (ordinary && !validRequest(frame, payload, 6)) {
             return unknown(commandHex, "invalid V0104 matrix routing request; payload=" + frame.payloadHex());
         }
         requireLen(payload, 6, "matrix routing");
         int output = u8(payload, 4);
         int mask = u8(payload, 5);
-        if (ordinary && (output < 4 || output > 11 || mask > 0x0F)) {
+        if (ordinary && (!validMatrixOutput(output, compactOutputs) || mask > (compact ? 3 : 15))) {
             return unknown(commandHex, "invalid V0104 matrix routing output=" + output
                     + " mask=0x%02X; payload=".formatted(mask) + frame.payloadHex());
         }
         String inputs = lib.inputNamesFromMask(mask);
+        String name = lib.outputName(compact ? output + 2 : output);
+        String path = compact ? "$.parameters.compact_matrix.write.routing" : "$.parameters.matrix_routing.write";
 
-        return match(commandHex, "$.parameters.matrix_routing.write",
-                "Matrix routing " + lib.outputName(output),
+        return match(commandHex, path,
+                "Matrix routing " + name,
                 List.of(
-                        "output     = " + lib.outputName(output),
+                        "output     = " + name,
                         "input_mask = 0x%02X".formatted(mask),
                         "inputs     = " + inputs
                 ));
@@ -478,6 +508,33 @@ public final class WriteDecodeService {
                         "raw     = " + raw,
                         "db      = " + format1(db)
                 ));
+    }
+
+    private WriteDecodeResult decodeCompactDynamics(SniffedFrame frame, byte[] payload, int outputs, CompactDynamics kind) {
+        String command = frame.commandHex();
+        String invalid = "invalid compact " + kind.label() + " request; payload=" + frame.payloadHex();
+        if (!isDsp408V0104() || !validRequest(frame, payload, 5 + 2 * kind.fields().size())) {
+            return unknown(command, invalid);
+        }
+        int selector = u8(payload, 4);
+        if (selector < kind.firstSelector() || selector >= kind.firstSelector() + kind.count(outputs)) {
+            return unknown(command, invalid);
+        }
+        String name = kind == CompactDynamics.GATE ? lib.inputName(selector) : lib.outputName(selector + 2);
+        List<String> details = new ArrayList<>();
+        details.add("channel       = " + name);
+        var ratios = lib.root().at("/enums/compressor_ratios");
+        int offset = 5;
+        OptionalInt bypass = OptionalInt.empty();
+        for (var field : kind.fields()) {
+            int raw = u16le(payload, offset);
+            if (!field.accepts(raw)) return unknown(command, invalid);
+            details.add("%-13s = %d -> %s".formatted(field.label() + "_raw", raw, field.describe(raw, ratios)));
+            if (field == kind.bypassField()) bypass = OptionalInt.of(raw);
+            offset += 2;
+        }
+        details.add("bypass        = " + kind.bypass(bypass));
+        return match(command, kind.catalogPath(), kind.label() + " " + name, details);
     }
 
     private WriteDecodeResult decodeGate(byte[] payload, String commandHex) {
@@ -606,24 +663,24 @@ public final class WriteDecodeService {
                 details);
     }
 
-    private WriteDecodeResult decodeGain(byte[] payload, String commandHex) {
-        requireLen(payload, 7, "gain");
-        int channel = u8(payload, 4);
-        int raw = u16le(payload, 5);
+    private WriteDecodeResult decodeGain(String commandHex, String path, String channel, int raw) {
         double db = lib.gainDb(raw);
 
-        return match(commandHex, "$.parameters.gain.write",
-                "Gain " + lib.channelName(channel),
+        return match(commandHex, path, "Gain " + channel,
                 List.of(
-                        "channel = " + lib.channelName(channel),
+                        "channel = " + channel,
                         "gain    = " + format1(db) + " dB (raw " + raw + ")",
                         "model   = piecewise gain mapping from DspLib anchors"
                 ));
     }
 
-    private WriteDecodeResult decodeMatrixGain(byte[] payload, SniffedFrame frame) {
+    private WriteDecodeResult decodeMatrixGain(byte[] payload, SniffedFrame frame, int compactOutputs) {
         String commandHex = frame.commandHex();
         boolean ordinary = isDsp408V0104();
+        boolean compact = compactOutputs > 0;
+        if (compact && !ordinary) {
+            return unknown(commandHex, "compact matrix decoding requires the DSP408 V0104 field library");
+        }
         if (ordinary && !validRequest(frame, payload, 8)) {
             return unknown(commandHex, "invalid V0104 matrix gain request; payload=" + frame.payloadHex());
         }
@@ -631,7 +688,8 @@ public final class WriteDecodeService {
         int output = u8(payload, 4);
         int input = u8(payload, 5);
         int raw = u16le(payload, 6);
-        if (ordinary && (output < 4 || output > 11 || input > 3 || raw > V0104_MATRIX_GAIN_RAW_MAX)) {
+        if (ordinary && (!validMatrixOutput(output, compactOutputs) || input >= (compact ? 2 : 4)
+                || raw > V0104_MATRIX_GAIN_RAW_MAX)) {
             return unknown(commandHex, "invalid V0104 matrix gain output=" + output + " input=" + input
                     + " raw=" + raw + "; payload=" + frame.payloadHex());
         }
@@ -639,20 +697,44 @@ public final class WriteDecodeService {
             return unknown(commandHex, "invalid matrix Gain raw=" + raw);
         }
         double db = lib.matrixCrosspointGainDb(raw);
+        String name = lib.outputName(compact ? output + 2 : output);
+        String path = compact ? "$.parameters.compact_matrix.write.gain" : "$.parameters.matrix_crosspoint_gain.write";
 
-        return match(commandHex, "$.parameters.matrix_crosspoint_gain.write",
-                "Matrix gain " + lib.outputName(output) + " <- " + lib.inputName(input),
+        return match(commandHex, path,
+                "Matrix gain " + name + " <- " + lib.inputName(input),
                 List.of(
-                        "output  = " + lib.outputName(output),
+                        "output  = " + name,
                         "input   = " + lib.inputName(input),
                         "gain    = " + format1(db) + " dB (raw " + raw + ")",
                         "model   = piecewise gain mapping from observed matrix anchors"
                 ));
     }
 
-    private WriteDecodeResult decodePeqRawView(byte[] payload, SniffedFrame frame) {
+    private static boolean validMatrixOutput(int selector, int compactOutputs) {
+        return compactOutputs > 0 ? selector >= 2 && selector < compactOutputs + 2 : selector >= 4 && selector <= 11;
+    }
+
+    private WriteDecodeResult decodeCompactPeqBypass(SniffedFrame frame, byte[] payload, int outputs) {
+        String command = frame.commandHex();
+        if (!isDsp408V0104() || !validRequest(frame, payload, 6)
+                || u8(payload, 4) > outputs + 1 || u8(payload, 5) > 1) {
+            return unknown(command, "invalid compact global PEQ bypass request; payload=" + frame.payloadHex());
+        }
+        int selector = u8(payload, 4);
+        int state = u8(payload, 5);
+        String channel = lib.channelName(selector < 2 ? selector : selector + 2);
+        return match(command, "$.parameters.compact_peq.write.global_bypass", "Global PEQ bypass " + channel,
+                List.of("channel = " + channel, "state   = " + (state == 0 ? "enabled" : "bypassed"),
+                        "raw     = " + state));
+    }
+
+    private WriteDecodeResult decodePeqRawView(byte[] payload, SniffedFrame frame, int compactOutputs) {
         String commandHex = frame.commandHex();
         boolean ordinary = isDsp408V0104();
+        boolean compact = compactOutputs > 0;
+        if (compact && !ordinary) {
+            return unknown(commandHex, "compact PEQ decoding requires the DSP408 V0104 field library");
+        }
         if (ordinary && !validRequest(frame, payload, 13)) {
             return unknown(commandHex, "invalid V0104 PEQ request; payload=" + frame.payloadHex());
         }
@@ -664,8 +746,9 @@ public final class WriteDecodeService {
         int qRaw = u8(payload, 10);
         int typeRaw = u8(payload, 11);
         int tailRaw = u8(payload, 12);
-        boolean inputChannel = channel <= 0x03;
-        if (ordinary && (channel > 11 || band >= (inputChannel ? 8 : 9) || gainRaw > 240
+        boolean inputChannel = channel < (compact ? 2 : 4);
+        int lastChannel = compact ? compactOutputs + 1 : 11;
+        if (ordinary && (channel > lastChannel || band >= (inputChannel ? 8 : 9) || gainRaw > 240
                 || frequencyRaw > FilterCatalog.FREQUENCY_RAW_MAX || qRaw > PEQ_Q_RAW_MAX || typeRaw > 8 || tailRaw > 1)) {
             return unknown(commandHex, "V0104 PEQ field outside editor range; payload=" + frame.payloadHex());
         }
@@ -675,8 +758,10 @@ public final class WriteDecodeService {
         double qValue = useQEstimate ? FilterCatalog.estimatePeqQ(qRaw)
                 : expMap(qRaw, 0, PEQ_Q_RAW_MAX, PEQ_Q_MIN, PEQ_Q_MAX);
 
-        String path = inputChannel ? "$.parameters.peq_input.write" : "$.parameters.peq_output.write";
-        String who = inputChannel ? lib.inputName(channel) : lib.outputName(channel);
+        String path = compact ? "$.parameters.compact_peq.write.band"
+                : inputChannel ? "$.parameters.peq_input.write" : "$.parameters.peq_output.write";
+        String who = compact ? lib.channelName(inputChannel ? channel : channel + 2)
+                : inputChannel ? lib.inputName(channel) : lib.outputName(channel);
 
         return match(commandHex, path,
                 "PEQ " + who + " / band " + (band + 1),
@@ -691,9 +776,13 @@ public final class WriteDecodeService {
                 ));
     }
 
-    private WriteDecodeResult decodeCrossoverRawView(byte[] payload, SniffedFrame frame, int command) {
+    private WriteDecodeResult decodeCrossoverRawView(byte[] payload, SniffedFrame frame, int command, int compactOutputs) {
         String commandHex = frame.commandHex();
+        boolean compact = compactOutputs == 4 || compactOutputs == 6;
         boolean ordinary = isDsp408V0104();
+        if (compact && !ordinary) {
+            return unknown(commandHex, "compact crossover decoding requires the DSP408 V0104 field library");
+        }
         var fir408Filters = lib.fir408Filters();
         boolean fir = fir408Filters != null;
         boolean hasQ = payload.length == 9;
@@ -710,23 +799,27 @@ public final class WriteDecodeService {
         int valueRaw = u16le(payload, 5);
         int modeRaw = u8(payload, 7);
         int qRaw = hasQ ? u8(payload, 8) : -1;
-        if ((ordinary || fir) && (channel > 11 || valueRaw > FilterCatalog.FREQUENCY_RAW_MAX
+        int lastChannel = compact ? 1 + compactOutputs : 11;
+        if ((ordinary || fir) && (channel > lastChannel || valueRaw > FilterCatalog.FREQUENCY_RAW_MAX
                 || modeRaw > FilterCatalog.CROSSOVER_MODE_RAW_MAX || qRaw > PEQ_Q_RAW_MAX)) {
             return unknown(commandHex, "crossover field outside editor model; payload=" + frame.payloadHex());
         }
-        boolean inputChannel = channel < 4;
+        boolean inputChannel = channel < (compact ? 2 : 4);
         if (fir && inputChannel) {
             return unknown(commandHex, "FIR408 crossover support is verified for outputs; payload=" + frame.payloadHex());
         }
 
         String which = command == 0x31 ? "LowPass" : "HighPass";
+        String channelName = lib.channelName(compact && !inputChannel ? channel + 2 : channel);
         List<String> details = new ArrayList<>();
-        details.add("channel   = " + lib.channelName(channel));
+        details.add("channel   = " + channelName);
         details.add("freq      = " + filterFrequencyText(valueRaw, ordinary) + " (raw " + valueRaw + ")");
         details.addAll(decodeCrossoverMode(which, inputChannel, modeRaw));
 
         String path = "$.parameters.crossover.write";
-        if (ordinary || fir) {
+        if (compact) {
+            path = "$.parameters.crossover.compact_layout.write";
+        } else if (ordinary || fir) {
             path += command == 0x31 ? ".low_pass" : ".high_pass";
         }
         if (fir) {
@@ -737,7 +830,7 @@ public final class WriteDecodeService {
                 details.add("warning   = short FIR408 write with missing Q context; can change stored Q");
             }
         }
-        return match(commandHex, path, which + " " + lib.channelName(channel), details);
+        return match(commandHex, path, which + " " + channelName, details);
     }
 
     private WriteDecodeResult match(String commandHex, String path, String headline, List<String> details) {

@@ -2,17 +2,21 @@
 
 [Overview](README.md) · [Architecture](ARCHITECTURE.md) · [Execution](EXECUTION.md)
 
-As of 2026-11-01. The first three architecture stages are implemented. Initial
-live validation covers checked reads and an Out8 gain change/restoration;
-broader device coverage remains separate work.
+As of 2026-11-28. The first three architecture stages are implemented.
+Physical checks include FIR408 V0113P configuration reads and an Out8 gain
+change and restoration. DSP204 and DSP206 crossover decoding and confirmed
+gain, mute and delay writes on V0104 and V0104P were checked against
+emulated manufacturer firmware.
 
 ## Available now
 
 - Shared wire framing for Raider, proxy and OSGi controller; replaceable sessions
   and separate FIR analysis, diagnostics and uploads.
 - Common CLI for reading, passive capture and offline analysis.
-- Firmware-specific gain/mute/delay definitions for twelve channels, with
-  separate read and write evidence.
+- Gain, mute and delay definitions for DSP204 and DSP206 V0104 and V0104P,
+  DSP408 V0104, and FIR408 V0113P, with separate read and write evidence.
+- DSP204 and DSP206 V0104 and V0104P crossover reads in snapshots and
+  identity-based crossover write decoding in captures.
 - Offline change previews with quantization, READY/UNCHANGED/BLOCKED and a strict
   JSON request format.
 - DSPD compiler frontend and offline `check`; explicit `run` executes its checked
@@ -51,8 +55,9 @@ serial, and cannot make snapshots atomic against other writers.
   raw-read and Out8 gain change/restoration test. Other parameter families,
   interrupted communication and concurrent writers still need dedicated checks.
   Automated tests use saved fixtures and injected sessions.
-- Add further parameter families such as channel names, polarity, PEQ or
-  crossover only with their own units, encodings and separate read/write sources.
+- Extend checked planning and application to further parameter families as
+  their read and write evidence permits. Crossover decoding is already
+  available for the classic compact models.
 - Keep the published protocol source pin and automated builds current, and
   complete the owner's license decision. The local
   [verification script](../ci/verify.sh) requires the protocol source checkout;

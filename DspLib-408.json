@@ -2820,7 +2820,251 @@
         }
       }
     },
+    "compact_dynamics": {
+      "status": "decoded_from_editor_and_verified_in_firmware_emulation",
+      "profiles_ref": "#/parameters/crossover/compact_layout/profiles",
+      "read_command": "0x27",
+      "reply_command": "0x24",
+      "block_data_bytes": 50,
+      "word_encoding": "u16le",
+      "gate": {
+        "read": {"first_data_byte": 24, "stride_bytes": 140, "record_bytes": 8},
+        "field_order": ["attack", "release", "hold", "threshold"],
+        "raw_ranges": {"attack": [0, 998], "release": [9, 2999], "hold": [9, 998], "threshold": [0, 180]},
+        "value_model_ref": "gate",
+        "bypass": {"field": "threshold", "equals_raw": 0},
+        "write": {"command": "0x3E", "payload": "00 <device_id> 0A 3E <input_selector> <four_le_words>",
+                  "selectors": {"InA": 0, "InB": 1}}
+      },
+      "compressor": {
+        "read": {"first_data_byte": 370, "stride_bytes": 100, "record_bytes": 10},
+        "field_order": ["ratio", "attack", "release", "knee", "threshold"],
+        "raw_ranges": {"ratio": [0, 15], "attack": [0, 998], "release": [9, 2999], "knee": [0, 12], "threshold": [0, 220]},
+        "value_model_ref": "compressor",
+        "bypass": {"field": "ratio", "equals_raw": 0},
+        "write": {"command": "0x30", "payload": "00 <device_id> 0C 30 <output_selector> <five_le_words>",
+                  "first_output_selector": 2}
+      },
+      "limiter": {
+        "read": {"first_data_byte": 380, "stride_bytes": 100, "record_bytes": 8},
+        "field_order": ["attack", "release", "knee", "threshold"],
+        "raw_ranges": {"attack": [0, 998], "release": [9, 2999], "knee": [0, 12], "threshold": [0, 220]},
+        "value_model_ref": "limiter",
+        "bypass": {"field": "threshold", "equals_raw": 220},
+        "fixed_dsp_ratio_index": 15,
+        "write": {"command": "0x3F", "payload": "00 <device_id> 0A 3F <output_selector> <four_le_words>",
+                  "first_output_selector": 2}
+      },
+      "linked_channels": "Each edit propagates its record to the addressed channel's link group within its bank.",
+      "selector_validation": "The input compressor format is unsupported; 0x30 with input selectors can ACK and modify output dynamics. Validate the command shape and physical channel bank before sending."
+    },
+    "compact_classic_test_tone": {
+      "status": "verified_in_firmware_emulation",
+      "profiles_ref": "#/parameters/crossover/compact_layout/profiles",
+      "ui": {
+        "scope": "global",
+        "source_enum_ref": "test_tone_sources",
+        "sine_frequency_model": "test_tone_sine_frequency",
+        "amplitude_field": false
+      },
+      "write": {
+        "command": "0x39",
+        "payload_structure": "00 <device_id> 03 39 <source_index> <sine_selector>",
+        "source_range": [0, 3],
+        "sine_selector_range": [0, 30],
+        "notes": "Both selector bytes are carried for every source. Analog input disables the test generator. The firmware can acknowledge invalid raw values; verify both stored words after a write."
+      },
+      "read": {
+        "command": "0x27",
+        "reply_command": "0x24",
+        "profiles": {
+          "DSP204": {"block": 14, "data_bytes": 24, "source_data_offset": 12, "sine_selector_data_offset": 14},
+          "DSP206": {"block": 18, "data_bytes": 28, "source_data_offset": 16, "sine_selector_data_offset": 18}
+        },
+        "encoding": "u16le",
+        "scope_note": "These are live configuration values. The 0x39 handler does not call the EEPROM write routines."
+      },
+      "firmware_evidence": {
+        "DSP204 V0104": {"setter": "0x6B48", "sine_table": "0xD988"},
+        "DSP204 V0104P": {"setter": "0x6BE4", "sine_table": "0xDB34"},
+        "DSP206 V0104": {"setter": "0x6BA0", "sine_table": "0xDB00"},
+        "DSP206 V0104P": {"setter": "0x6C4C", "sine_table": "0xDCBC"},
+        "oscillator_phase_step": "2*pi*frequency_hz/96000",
+        "source_register_values": {"0": 0, "1": 3, "2": 2, "3": 1}
+      }
+    },
+    "compact_matrix": {
+      "status": "decoded_from_editor_and_verified_in_firmware_emulation",
+      "profiles_ref": "#/parameters/crossover/compact_layout/profiles",
+      "read": {
+        "command": "0x27",
+        "reply_command": "0x24",
+        "block_data_bytes": 50,
+        "first_output_data_byte": 304,
+        "output_stride_bytes": 100,
+        "record_bytes": 6,
+        "record_fields": {
+          "route_mask": {"byte_offset": 0, "encoding": "u16le", "source_bits": {"InA": 0, "InB": 1}},
+          "InA_gain": {"byte_offset": 2, "encoding": "u16le", "value_model_ref": "matrix_crosspoint_gain"},
+          "InB_gain": {"byte_offset": 4, "encoding": "u16le", "value_model_ref": "matrix_crosspoint_gain"}
+        }
+      },
+      "write": {
+        "first_output_selector": 2,
+        "routing": {
+          "command": "0x3A",
+          "payload": "00 <device_id> 03 3A <output_selector> <route_mask>",
+          "physical_mask_range": [0, 3],
+          "semantics": "The mask byte replaces the complete stored u16 word with its zero-extended value."
+        },
+        "gain": {
+          "command": "0x41",
+          "payload": "00 <device_id> 05 41 <output_selector> <input_index> <gain_lo> <gain_hi>",
+          "input_indices": {"InA": 0, "InB": 1},
+          "raw_range": [0, 280],
+          "value_model_ref": "matrix_crosspoint_gain",
+          "semantics": "The gain is retained even when the source route is off. Raw 0 or a disabled route produces a zero linear coefficient."
+        },
+        "linked_channels": "Both commands affect only the addressed output, including linked outputs."
+      }
+    },
+    "compact_peq": {
+      "status": "decoded_from_editor_and_verified_in_firmware_emulation",
+      "profiles_ref": "#/parameters/crossover/compact_layout/profiles",
+      "read": {
+        "command": "0x27",
+        "reply_command": "0x24",
+        "block_data_bytes": 50,
+        "record_bytes": 6,
+        "input": {"first_data_byte": 94, "stride_bytes": 140, "bands": 8},
+        "output": {"first_data_byte": 316, "stride_bytes": 100, "bands": 9},
+        "record_fields": {
+          "gain": {"byte_offset": 0, "encoding": "u16le", "raw_range": [0, 240], "value_model_ref": "peq_gain"},
+          "frequency": {"byte_offset": 2, "encoding": "u16le", "raw_range": [0, 300], "value_model_ref": "peq_frequency"},
+          "q": {"byte_offset": 4, "encoding": "u8", "raw_range": [0, 100], "value_model_ref": "peq_q"},
+          "type": {"byte_offset": 5, "encoding": "u8", "raw_range": [0, 8], "enum_ref": "peq_types"}
+        },
+        "bypass_masks": {
+          "encoding": "u16le",
+          "DSP204": {"first_band_word": 700, "input_global_word": 718, "output_global_word": 720},
+          "DSP206": {"first_band_word": 900, "input_global_word": 922, "output_global_word": 924},
+          "band_word_stride_bytes": 2,
+          "band_word_order": "One word for each dense selector. Bit 0 is the first band.",
+          "global_word_order": "Bit 0 is InA in the input word and Out1 in the output word."
+        }
+      },
+      "write": {
+        "band": {
+          "status": "decoded_from_editor_and_verified_in_firmware_emulation",
+          "command": "0x33",
+          "payload": "00 <device_id> 0A 33 <selector> <band> <gain_lo> <gain_hi> <frequency_lo> <frequency_hi> <q> <type> <bypass>",
+          "band_index_base": 0,
+          "first_input_selector": 0,
+          "first_output_selector": 2,
+          "gain_encoding": "trunc(gain_db * 10) + 120 using binary64 multiplication and truncation toward zero",
+          "bypass_values": {"0": "enabled", "1": "bypassed"}
+        },
+        "global_bypass": {
+          "status": "decoded_from_editor_and_verified_in_firmware_emulation",
+          "command": "0x3C",
+          "payload": "00 <device_id> 03 3C <selector> <bypass>",
+          "bypass_values": {"0": "enabled", "1": "bypassed"}
+        },
+        "linked_channels": "The selected band or global state propagates to each member of the target's link group."
+      }
+    },
+    "compact_channel_settings": {
+      "status": "decoded_from_editor_and_verified_in_firmware_emulation",
+      "profiles_ref": "#/parameters/crossover/compact_layout/profiles",
+      "read": {
+        "command": "0x27",
+        "reply_command": "0x24",
+        "block_data_bytes": 50,
+        "input_first_gain_data_byte": 148,
+        "input_stride_bytes": 140,
+        "output_first_gain_data_byte": 388,
+        "output_stride_bytes": 100,
+        "fields_at_gain_address": {
+          "gain": {"byte_offset": 0, "encoding": "u16le"},
+          "polarity": {"byte_offset": 2, "encoding": "u16le", "raw_range": [0, 1]},
+          "delay": {"byte_offset": 4, "encoding": "u16le"},
+          "link_word": {"byte_offset": 6, "encoding": "u16le"}
+        },
+        "mute_words": {
+          "DSP204": {"input_data_byte": 696, "output_data_byte": 698},
+          "DSP206": {"input_data_byte": 896, "output_data_byte": 898},
+          "encoding": "u16le",
+          "bit_order": "Bit 0 is InA in the input word and Out1 in the output word."
+        }
+      },
+      "write": {
+        "payload": "00 <device_id> <length> <command> <selector> <value>",
+        "first_input_selector": 0,
+        "first_output_selector": 2,
+        "gain": {
+          "status": "decoded_from_editor_and_verified_in_firmware_emulation",
+          "command": "0x34",
+          "encoding": "u16le",
+          "raw_range": [0, 400],
+          "value_model_ref": "gain"
+        },
+        "mute": {
+          "status": "decoded_from_editor_and_verified_in_firmware_emulation",
+          "command": "0x35",
+          "encoding": "u8",
+          "raw_range": [0, 1],
+          "value_mapping": {"0": "unmute", "1": "mute"}
+        },
+        "delay": {
+          "status": "decoded_from_editor_and_verified_in_firmware_emulation",
+          "command": "0x38",
+          "encoding": "u16le",
+          "raw_range": [0, 65280],
+          "ticks_per_ms": 96,
+          "quantization": "truncate toward zero"
+        },
+        "linked_channels": "A write applies the selected value to each member of the target's link group. Mute preserves all other bits of the stored mute word."
+      }
+    },
     "crossover": {
+      "compact_layout": {
+        "status": "decoded_from_editor_and_verified_in_firmware_emulation",
+        "profiles": {
+          "DSP204 V0104": {"inputs": 2, "outputs": 4, "last_block": 14, "last_block_data_bytes": 24},
+          "DSP204 V0104P": {"inputs": 2, "outputs": 4, "last_block": 14, "last_block_data_bytes": 24},
+          "DSP206 V0104": {"inputs": 2, "outputs": 6, "last_block": 18, "last_block_data_bytes": 28},
+          "DSP206 V0104P": {"inputs": 2, "outputs": 6, "last_block": 18, "last_block_data_bytes": 28}
+        },
+        "read": {
+          "command": "0x27",
+          "reply_command": "0x24",
+          "block_data_bytes": 50,
+          "input_first_data_byte": 142,
+          "input_stride_bytes": 140,
+          "output_first_data_byte": 310,
+          "output_stride_bytes": 100,
+          "fields": {
+            "high_pass_frequency": {"byte_offset": 0, "encoding": "u16le"},
+            "low_pass_frequency": {"byte_offset": 2, "encoding": "u16le"},
+            "high_pass_mode": {"byte_offset": 4, "encoding": "u8"},
+            "low_pass_mode": {"byte_offset": 5, "encoding": "u8"}
+          }
+        },
+        "write": {
+          "status": "decoded_from_editor_and_verified_in_firmware_emulation",
+          "payload": "00 <device_id> 05 <command> <selector> <frequency_lo> <frequency_hi> <mode>",
+          "high_pass_command": "0x32",
+          "low_pass_command": "0x31",
+          "first_input_selector": 0,
+          "first_output_selector": 2,
+          "frequency_raw_range": [0, 300],
+          "frequency_model_ref": "peq_frequency",
+          "mode_raw_range": [0, 20],
+          "bypass_mode": 0,
+          "slope_enum_ref": "crossover_slopes",
+          "linked_channels": "The selected pass propagates to each member of the channel's link group. The opposite pass retains its frequency and mode."
+        }
+      },
       "ui": {
         "scope": ["input", "output"],
         "fields": [

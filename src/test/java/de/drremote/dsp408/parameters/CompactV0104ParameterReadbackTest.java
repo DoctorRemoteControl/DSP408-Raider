@@ -15,7 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CompactV0104ParameterReadbackTest {
     @ParameterizedTest
-    @CsvSource({"DSP204 V0104,4,724,696,688", "DSP206 V0104,6,928,896,888"})
+    @CsvSource({"DSP204 V0104,4,724,696,688", "DSP206 V0104,6,928,896,888",
+            "DSP204 V0104P,4,724,696,688", "DSP206 V0104P,6,928,896,888"})
     void readsPhysicalChannelsAndBlocksPlansForAbsentChannels(String version, int outputs,
                                                                    int bytes, int mute, int lastGain) {
         var memory = ByteBuffer.allocate(bytes).order(ByteOrder.LITTLE_ENDIAN);
@@ -30,6 +31,7 @@ class CompactV0104ParameterReadbackTest {
         memory.putShort(mute + 2, (short) (1 << (outputs - 1)));
         var data = BlockData.ofMemory(memory.array());
         var profile = ParameterProfiles.forVersion(version).orElseThrow();
+        assertEquals(version, profile.version());
         assertEquals(3 * (2 + outputs), profile.definitions().size());
         assertEquals(List.of("InA", "InB"), profile.definitions().stream()
                 .map(ParameterDefinition::channel).filter(name -> name.startsWith("In")).distinct().toList());

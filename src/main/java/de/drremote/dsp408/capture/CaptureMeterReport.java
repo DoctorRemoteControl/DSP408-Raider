@@ -17,6 +17,14 @@ final class CaptureMeterReport {
 
     private final Map<Integer, Unit> units = new HashMap<>();
 
+    int compactOutputsForRequest(byte[] payload) {
+        Unit unit = units.get(word(payload, 0, 1));
+        if (unit != null && (unit.profile == Profile.DSP204 || unit.profile == Profile.DSP206)) {
+            return unit.profile.outputs;
+        }
+        return 0;
+    }
+
     void observe(boolean reply, byte[] payload, StringBuilder report) {
         int command = payload[3] & 0xFF;
         int address = reply ? word(payload, 1, 0) : word(payload, 0, 1);

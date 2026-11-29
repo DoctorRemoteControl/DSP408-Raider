@@ -28,10 +28,11 @@ public final class CaptureAnalysis {
             var response = SnapshotFiles.checkedFrame(node,null,null);
             report.append(direction).append(" ").append(response.commandHex()).append(" ")
                     .append(response.payloadAscii()).append("\n  payload: ").append(response.payloadHex()).append('\n');
-            meters.observe(direction.equals("DSP_TO_PC"), response.payload(), report);
+            byte[] payload = response.payload();
+            meters.observe(direction.equals("DSP_TO_PC"), payload, report);
             if (decoder != null && direction.equals("PC_TO_DSP")) {
-                var frame = new SniffedFrame(direction,response.raw(),response.payload(),response.command(),response.payloadLen(),true);
-                report.append(decoder.decode(frame).format()).append('\n');
+                var frame = new SniffedFrame(direction,response.raw(),payload,response.command(),response.payloadLen(),true);
+                report.append(decoder.decode(frame, meters.compactOutputsForRequest(payload)).format()).append('\n');
             }
         }
         return report.toString();

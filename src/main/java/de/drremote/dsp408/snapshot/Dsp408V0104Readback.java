@@ -2,6 +2,7 @@ package de.drremote.dsp408.snapshot;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import de.drremote.dsp408.model.DeviceIdentity;
 import de.drremote.dsp408.parameters.BlockData;
 import de.drremote.dsp408.parameters.FilterCatalog;
 import de.drremote.dsp408.parameters.ParameterKind;
@@ -25,10 +26,7 @@ final class Dsp408V0104Readback {
     private Dsp408V0104Readback() { }
 
     static String describe(BlockData data, Path library) throws IOException {
-        JsonNode catalog = loadCatalog(library);
-        if (catalog == null || !"DSP408 V0104".equalsIgnoreCase(catalog.at("/device/protocol_version_observed").asText())) {
-            throw new IOException("Field library does not describe DSP408 V0104");
-        }
+        JsonNode catalog = loadClassicCatalog(library);
 
         StringBuilder report = new StringBuilder("## Channel links\n\n")
                 .append("Peer lists follow the editor's owner-mask lookup. Stored masks are the original channel words.\n")
@@ -59,6 +57,45 @@ final class Dsp408V0104Readback {
         return report.append('\n').toString();
     }
 
+    static String describeCompact(BlockData data, DeviceIdentity identity, Path library) throws IOException {
+        var catalog = loadClassicCatalog(library);
+        var filters = new FilterCatalog(catalog);
+        var report = new StringBuilder();
+        appendCompactMatrix(report, data, identity.compactOutputCount());
+        appendCrossoverHeader(report);
+        for (int input = 0; input < 2; input++) {
+            appendCompactChannel(report, filters, data, channelName(input), 142 + 140 * input);
+        }
+        for (int output = 0; output < identity.compactOutputCount(); output++) {
+            appendCompactChannel(report, filters, data, channelName(4 + output), 310 + 100 * output);
+        }
+        CompactPeqReadback.append(report, data, identity.compactOutputCount(), catalog);
+        CompactDynamicsReadback.append(report, data, identity.compactOutputCount(), catalog);
+        appendCompactTestTone(report, data, catalog, identity);
+        return report.append('\n').toString();
+    }
+
+    private static void appendCompactChannel(StringBuilder report, FilterCatalog filters, BlockData data,
+                                             String channel, int address) {
+        appendFilter(report, filters, channel, "High-pass",
+                readCompactField(data, address, 2), readCompactField(data, address + 4, 1));
+        appendFilter(report, filters, channel, "Low-pass",
+                readCompactField(data, address + 2, 2), readCompactField(data, address + 5, 1));
+    }
+
+    private static Field readCompactField(BlockData data, int address, int width) {
+        var location = new ReadLocation(address / 50, address % 50, width, 0);
+        return new Field(location, location.raw(data));
+    }
+
+    private static JsonNode loadClassicCatalog(Path library) throws IOException {
+        JsonNode catalog = loadCatalog(library);
+        if (catalog == null || !"DSP408 V0104".equalsIgnoreCase(catalog.at("/device/protocol_version_observed").asText())) {
+            throw new IOException("Field library does not describe DSP408 V0104");
+        }
+        return catalog;
+    }
+
     private static JsonNode loadCatalog(Path library) throws IOException {
         if (library != null) {
             return MAPPER.readTree(library.toFile());
@@ -77,6 +114,29 @@ final class Dsp408V0104Readback {
         String blockHex = read.path("block_hex").asText();
         Field source = readField(data, read.at("/field_locations/source"), 2, -1, blockHex);
         Field frequency = readField(data, read.at("/field_locations/sine_frequency_raw"), 2, -1, blockHex);
+        appendTestToneRows(report, labels, source, frequency);
+    }
+
+    private static void appendCompactTestTone(StringBuilder report, BlockData data, JsonNode catalog,
+                                              DeviceIdentity identity) throws IOException {
+        var mapping = catalog.at("/parameters/compact_classic_test_tone/read/profiles").path(identity.profile());
+        if (mapping.isMissingNode()) return;
+        int block = mapping.path("block").asInt(-1);
+        int size = mapping.path("data_bytes").asInt(-1);
+        int sourceAt = mapping.path("source_data_offset").asInt(-1);
+        int selectorAt = mapping.path("sine_selector_data_offset").asInt(-1);
+        if (block != identity.lastBlock() || size != identity.compactFinalBlockSize()
+                || sourceAt < 0 || sourceAt > size - 4 || selectorAt != sourceAt + 2) {
+            throw new IOException("Invalid compact test-tone read position for " + identity.version());
+        }
+        report.append("\n## Test tone\n\n")
+                .append("| Setting | Value | Raw word | Read position |\n")
+                .append("| --- | --- | --- | --- |\n");
+        appendTestToneRows(report, new TestToneCatalog(catalog), readCompactField(data, block * 50 + sourceAt, 2),
+                readCompactField(data, block * 50 + selectorAt, 2));
+    }
+
+    private static void appendTestToneRows(StringBuilder report, TestToneCatalog labels, Field source, Field frequency) {
         int sourceRaw = source.raw().orElse(-1);
         int selector = frequency.raw().orElse(-1);
         appendSetting(report, "Test tone source",
@@ -161,15 +221,29 @@ final class Dsp408V0104Readback {
         }
     }
 
+    private static void appendCompactMatrix(StringBuilder report, BlockData data, int outputs) {
+        report.append("\n## Matrix routing and gain\n\n")
+                .append("Bits 0–1 select InA and InB. The route word retains all stored bits.\n\n")
+                .append("| Output | Active inputs | Route word | Route position | InA gain | InB gain |\n")
+                .append("| --- | --- | --- | --- | --- | --- |\n");
+        for (int output = 0; output < outputs; output++) {
+            int block = 6 + 2 * output;
+            var location = new ReadLocation(block, 4, 2, 0);
+            Field route = new Field(location, location.raw(data));
+            String inputs = route.raw().isPresent() ? channelNamesInMask(0, 2, route.raw().getAsInt()) : UNKNOWN;
+            var inA = new ReadLocation(block, 6, 2, 0).raw(data);
+            var inB = new ReadLocation(block, 8, 2, 0).raw(data);
+            report.append("| %s | %s | %s | %s | %s | %s |\n".formatted(
+                    channelName(4 + output), inputs, route.hex(), route.position(), matrixGain(inA), matrixGain(inB)));
+        }
+    }
+
     private static void appendCrossover(StringBuilder report, BlockData data, JsonNode catalog) throws IOException {
         var filters = new FilterCatalog(catalog);
         JsonNode read = catalog.at("/parameters/crossover/read");
         JsonNode outputs = read.at("/full_output_read_map/outputs");
         JsonNode inputs = read.at("/full_input_read_map/inputs");
-        report.append("\n## Crossover\n\n")
-                .append("A bypassed filter retains its frequency. A zero mode supplies no slope.\n\n")
-                .append("| Channel | Filter | Frequency | State | Slope | Raw frequency | Raw mode | Frequency position | Mode position |\n")
-                .append("| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n");
+        appendCrossoverHeader(report);
         for (int channel = 0; channel < 12; channel++) {
             String name = channelName(channel);
             JsonNode fields = (channel < 4 ? inputs : outputs).path(name);
@@ -185,6 +259,13 @@ final class Dsp408V0104Readback {
                     readField(data, fields.path("low_pass_frequency"), 2, 2),
                     readField(data, fields.path("low_pass_mode"), 1, 1));
         }
+    }
+
+    private static void appendCrossoverHeader(StringBuilder report) {
+        report.append("\n## Crossover\n\n")
+                .append("A bypassed filter retains its frequency. A zero mode supplies no slope.\n\n")
+                .append("| Channel | Filter | Frequency | State | Slope | Raw frequency | Raw mode | Frequency position | Mode position |\n")
+                .append("| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n");
     }
 
     private static void appendFilter(StringBuilder report, FilterCatalog filters, String channel,

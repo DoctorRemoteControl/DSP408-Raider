@@ -18,6 +18,116 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CaptureMeterReportTest {
+    @Test
+    void compactCrossoverUsesTheIdentityAtTheRequestAddress() throws Exception {
+        identity(1, "DSP204 V0104");
+        identity(2, "DSP206 V0104P");
+        add("PC_TO_DSP", Hex.parse("00 01 05 32 02 AA 00 14"));
+        add("PC_TO_DSP", Hex.parse("00 02 05 31 07 2C 01 00"));
+        add("PC_TO_DSP", Hex.parse("00 01 05 32 07 AA 00 14"));
+        add("PC_TO_DSP", Hex.parse("00 02 06 32 07 AA 00 14 0A"));
+        add("PC_TO_DSP", Hex.parse("00 01 01 10"));
+        add("PC_TO_DSP", Hex.parse("00 01 05 32 02 AA 00 14"));
+
+        String report = CaptureAnalysis.decode(capture, Path.of("DspLib-408.json"));
+
+        assertTrue(report.contains("HighPass Out1"), report);
+        assertTrue(report.contains("LowPass Out6"), report);
+        assertTrue(report.contains("HighPass InC"), report);
+        assertTrue(report.contains("LR -48"), report);
+        assertTrue(report.contains("20.16 kHz"), report);
+        assertEquals(2, report.lines().filter(row -> row.startsWith("[UNKNOWN] 0x32")).count(), report);
+    }
+
+    @Test
+    void compactScalarCaptureUsesDenseSelectorsAndRejectsTheFirstMissingChannel() throws Exception {
+        identity(1, "DSP204 V0104");
+        identity(2, "DSP206 V0104P");
+        add("PC_TO_DSP", Hex.parse("00 01 04 34 02 DC 00"));
+        add("PC_TO_DSP", Hex.parse("00 01 03 35 05 01"));
+        add("PC_TO_DSP", Hex.parse("00 02 04 38 07 60 00"));
+        add("PC_TO_DSP", Hex.parse("00 01 03 35 06 01"));
+        add("PC_TO_DSP", Hex.parse("00 02 04 34 08 DC 00"));
+
+        String report = CaptureAnalysis.decode(capture, Path.of("DspLib-408.json"));
+
+        assertTrue(report.contains("[MATCH] 0x34  Gain Out1"), report);
+        assertTrue(report.contains("[MATCH] 0x35  Mute Out4"), report);
+        assertTrue(report.contains("[MATCH] 0x38  Delay Out6"), report);
+        assertTrue(report.contains("[UNKNOWN] 0x35"), report);
+        assertTrue(report.contains("[UNKNOWN] 0x34"), report);
+    }
+
+    @Test
+    void compactPeqCaptureDistinguishesBandAndGlobalBypassAndRejectsWrongBandOrChannel() throws Exception {
+        identity(1, "DSP204 V0104");
+        identity(2, "DSP206 V0104P");
+        add("PC_TO_DSP", Hex.parse("00 01 0A 33 02 05 84 00 AA 00 0A 03 01"));
+        add("PC_TO_DSP", Hex.parse("00 02 03 3C 07 01"));
+        add("PC_TO_DSP", Hex.parse("00 01 0A 33 01 08 84 00 AA 00 0A 03 01"));
+        add("PC_TO_DSP", Hex.parse("00 01 0A 33 06 05 84 00 AA 00 0A 03 01"));
+        add("PC_TO_DSP", Hex.parse("00 02 03 3C 08 01"));
+
+        String report = CaptureAnalysis.decode(capture, Path.of("DspLib-408.json"));
+
+        assertTrue(report.contains("[MATCH] 0x33  PEQ Out1 / band 6"), report);
+        assertTrue(report.contains("freq      = 1.00 kHz (raw 170)"), report);
+        assertTrue(report.contains("type_raw  = 3 -> LP -6dB"), report);
+        assertTrue(report.contains("[MATCH] 0x3C  Global PEQ bypass Out6"), report);
+        assertEquals(2, report.lines().filter(line -> line.startsWith("[UNKNOWN] 0x33")).count(), report);
+        assertEquals(1, report.lines().filter(line -> line.startsWith("[UNKNOWN] 0x3C")).count(), report);
+    }
+
+    @Test
+    void compactMatrixCaptureValidatesPhysicalInputsOutputsAndFullRequests() throws Exception {
+        identity(1, "DSP204 V0104P");
+        identity(2, "DSP206 V0104");
+        identity(3, "DSP408 V0104");
+        add("PC_TO_DSP", Hex.parse("00 01 03 3A 02 03"));
+        add("PC_TO_DSP", Hex.parse("00 01 03 3A 05 00"));
+        add("PC_TO_DSP", Hex.parse("00 02 05 41 07 01 DA 00"));
+        add("PC_TO_DSP", Hex.parse("00 01 05 41 06 01 18 01"));
+        add("PC_TO_DSP", Hex.parse("00 01 05 41 02 02 18 01"));
+        add("PC_TO_DSP", Hex.parse("00 02 05 41 07 00 19 01"));
+        add("PC_TO_DSP", Hex.parse("00 02 03 3A 07 04"));
+        add("PC_TO_DSP", Hex.parse("00 02 04 3A 07 03 00"));
+        add("PC_TO_DSP", Hex.parse("00 03 03 3A 04 08"));
+
+        String report = CaptureAnalysis.decode(capture, Path.of("DspLib-408.json"));
+
+        assertTrue(report.contains("[MATCH] 0x3A  Matrix routing Out1"), report);
+        assertTrue(report.contains("[MATCH] 0x3A  Matrix routing Out4"), report);
+        assertTrue(report.contains("[MATCH] 0x41  Matrix gain Out6 <- InB"), report);
+        assertTrue(report.contains("-6.2 dB (raw 218)"), report);
+        assertTrue(report.contains("inputs     = InD"), report);
+        assertEquals(2, report.lines().filter(line -> line.startsWith("[UNKNOWN] 0x3A")).count(), report);
+        assertEquals(3, report.lines().filter(line -> line.startsWith("[UNKNOWN] 0x41")).count(), report);
+    }
+
+    @Test
+    void compactDynamicsCaptureDistinguishesInputGateAndOutputDynamics() throws Exception {
+        identity(1, "DSP204 V0104");
+        identity(2, "DSP206 V0104P");
+        add("PC_TO_DSP", Hex.parse("00 01 0A 3E 01 04 00 63 00 09 00 3C 00"));
+        add("PC_TO_DSP", Hex.parse("00 02 0C 30 02 05 00 04 00 63 00 02 00 A0 00"));
+        add("PC_TO_DSP", Hex.parse("00 02 0A 3F 07 04 00 63 00 02 00 DC 00"));
+        add("PC_TO_DSP", Hex.parse("00 01 0C 30 00 05 00 04 00 63 00 02 00 A0 00"));
+        add("PC_TO_DSP", Hex.parse("00 01 10 30 01 05 00 04 00 63 00 02 00 A0 00 AA 00 00 00"));
+        add("PC_TO_DSP", Hex.parse("00 01 0A 3F 06 04 00 63 00 02 00 DC 00"));
+        add("PC_TO_DSP", Hex.parse("00 02 0A 3E 02 04 00 63 00 09 00 3C 00"));
+        add("PC_TO_DSP", Hex.parse("00 02 0A 3F 03 04 00 63 00 0D 00 DC 00"));
+
+        String report = CaptureAnalysis.decode(capture, Path.of("DspLib-408.json"));
+
+        assertTrue(report.contains("[MATCH] 0x3E  Gate InB"), report);
+        assertTrue(report.contains("[MATCH] 0x30  Compressor Out1"), report);
+        assertTrue(report.contains("[MATCH] 0x3F  Limiter Out6"), report);
+        assertTrue(report.contains("bypass        = on"), report);
+        assertEquals(2, report.lines().filter(line -> line.startsWith("[UNKNOWN] 0x30")).count(), report);
+        assertEquals(2, report.lines().filter(line -> line.startsWith("[UNKNOWN] 0x3F")).count(), report);
+        assertEquals(1, report.lines().filter(line -> line.startsWith("[UNKNOWN] 0x3E")).count(), report);
+    }
+
     private final ObjectNode capture = new ObjectMapper().createObjectNode().put("ok", true).put("type", "capture");
 
     CaptureMeterReportTest() {

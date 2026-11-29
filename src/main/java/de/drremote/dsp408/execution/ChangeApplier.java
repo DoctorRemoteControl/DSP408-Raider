@@ -37,7 +37,7 @@ public final class ChangeApplier {
     public static ChangePlan prepare(Snapshot baseline, ChangeRequest request) throws IOException {
         validate(baseline);
         var plan = ChangePlanner.plan(baseline.identity().version(),baseline.blockData(),request);
-        if (DeviceIdentity.isCompactV0104(plan.deviceVersion()) && !plan.entries().isEmpty() && plan.blockedCount() == 0)
+        if (DeviceIdentity.isCompactClassic(plan.deviceVersion()) && !plan.entries().isEmpty() && plan.blockedCount() == 0)
             baseline.data();
         return plan;
     }
@@ -51,7 +51,7 @@ public final class ChangeApplier {
             entries.addAll(initialEntries(plan));
             if (plan.blockedCount() != 0) return blocked(plan);
             if (entries.isEmpty()) return result(true,baseline,entries,"");
-            byte[] expected = DeviceIdentity.isCompactV0104(plan.deviceVersion()) ? baseline.data() : null;
+            byte[] expected = DeviceIdentity.isCompactClassic(plan.deviceVersion()) ? baseline.data() : null;
             interrupted();
             Snapshot fresh = reader.read(session);
             checkState(baseline,entries,fresh,expected);

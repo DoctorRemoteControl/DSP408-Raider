@@ -31,6 +31,9 @@ public final class SnapshotAnalysis {
         if (ordinary) {
             report.append(Dsp408V0104Readback.describe(snapshot.blockData(), library))
                     .append("Raw block overview:\n");
+        } else if (snapshot.identity().compactOutputCount() > 0) {
+            report.append(Dsp408V0104Readback.describeCompact(snapshot.blockData(), snapshot.identity(), library))
+                    .append("Raw block overview:\n");
         } else {
             report.append("Raw block overview (no memory decoder for this profile):\n");
         }
