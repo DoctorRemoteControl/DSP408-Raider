@@ -41,11 +41,7 @@ final class ScriptParameters {
                 .orElseThrow(()->new IllegalArgumentException("No confirmed parameter profile for snapshot firmware"))
                 .definition(channel,kind).read(snapshot.blockData());
         Object target=args.get(3).evaluate();
-        double scalar;
-        if(target instanceof Number number)scalar=number.doubleValue();
-        else if(kind==ParameterKind.MUTE && target instanceof Boolean bool)scalar=bool?1:0;
-        else throw new IllegalArgumentException("Expected a number, or a boolean for mute");
-        var change=new ParameterChange(channel,kind,scalar);
+        var change = ParameterChange.fromInput(channel, kind, target);
         return ChangePlanner.plan(snapshot.identity().version(),snapshot.blockData(),
                 new ChangeRequest(snapshot.identity().version(),List.of(change))).entries().getFirst();
     }

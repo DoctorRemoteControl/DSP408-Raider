@@ -32,7 +32,7 @@ public final class ApplyReport {
             var change = entry.planned().change();
             var row = entries.addObject().put("channel",change.channel()).put("parameter",change.kind().name().toLowerCase(java.util.Locale.ROOT))
                     .put("status",entry.status().name()).put("write_attempted",entry.writeAttempted())
-                    .put("requested_value",change.value()).put("target_value",entry.planned().targetValue()).put("detail",entry.detail());
+                    .put("requested_value",change.requestedValue()).put("target_value",entry.planned().targetValue()).put("detail",entry.detail());
             if (entry.planned().affectedParameters().size() > 1) {
                 var affected = row.putArray("affected_channels");
                 entry.planned().affectedParameters().forEach(parameter -> affected.add(parameter.channel()));

@@ -1,5 +1,7 @@
 package de.drremote.dsp408.script;
 
+import de.drremote.dsp408.dspd.DecimalLiteral;
+
 import de.drremote.dsp408.model.GuiCaptureResult;
 import de.drremote.dsp408.model.ProxyResponse;
 import de.drremote.dsp408.model.ProxyStatus;
@@ -72,7 +74,7 @@ final class ScriptValueResolver {
         }
 
         if (interpolated.matches("-?\\d+\\.\\d+")) {
-            return Double.parseDouble(interpolated);
+            return DecimalLiteral.parse(interpolated);
         }
 
         return interpolated;
@@ -155,8 +157,8 @@ final class ScriptValueResolver {
             case "status" -> entry.status().name();
             case "before" -> entry.before();
             case "targetValue" -> entry.targetValue();
-            case "requestedValue" -> entry.change().value();
-            case "rounded" -> entry.change().value()!=entry.targetValue();
+            case "requestedValue" -> entry.change().requestedValue();
+            case "rounded" -> entry.change().differsFrom(entry.targetValue());
             case "payloadHex" -> entry.payloadHex();
             case "reason" -> entry.reason();
             default -> throw new IllegalArgumentException("Unknown change property: "+property);

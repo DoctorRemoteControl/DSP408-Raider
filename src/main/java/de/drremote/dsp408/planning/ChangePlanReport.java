@@ -21,7 +21,7 @@ public final class ChangePlanReport {
             report.append("%s %s [%s]: %s -> %s\n".formatted(change.channel(), change.kind().label(), entry.status(), before,
                     change.kind().format(entry.targetValue())));
             String requested = change.kind() == ParameterKind.MUTE ? change.kind().format(change.value())
-                    : Double.toString(change.value()) + " " + change.kind().unit();
+                    : change.requestedValue().toString() + " " + change.kind().unit();
             report.append("  requested: %s; representable: %s; rounded: %s\n".formatted(requested,
                     change.kind().format(entry.targetValue()), rounded(entry) ? "yes" : "no"));
             report.append("  ").append(entry.reason()).append('\n');
@@ -49,7 +49,7 @@ public final class ChangePlanReport {
         for (var entry : plan.entries()) {
             var change = entry.change();
             var row = entries.addObject().put("channel", change.channel()).put("parameter", change.kind().name().toLowerCase(java.util.Locale.ROOT))
-                    .put("unit", change.kind().unit()).put("requested_value", change.value()).put("target_value", entry.targetValue())
+                    .put("unit", change.kind().unit()).put("requested_value", change.requestedValue()).put("target_value", entry.targetValue())
                     .put("target_write_raw", entry.targetRaw()).put("rounded", rounded(entry))
                     .put("status", entry.status().name()).put("reason", entry.reason());
             if (entry.affectedParameters().size() > 1) {
@@ -72,7 +72,7 @@ public final class ChangePlanReport {
     }
 
     private static boolean rounded(ChangePlan.Entry entry) {
-        return entry.change().value() != entry.targetValue();
+        return entry.change().differsFrom(entry.targetValue());
     }
 
     private static String evidence(Evidence evidence) {

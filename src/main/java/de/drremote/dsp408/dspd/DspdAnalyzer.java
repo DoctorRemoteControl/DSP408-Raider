@@ -4,6 +4,7 @@ import java.util.*;
 import java.util.regex.Pattern;
 import de.drremote.dsp408.parameters.ChannelNames;
 import de.drremote.dsp408.parameters.ParameterKind;
+import de.drremote.dsp408.planning.ParameterChange;
 import static de.drremote.dsp408.dspd.DspdAst.*;
 
 /** Conservative analysis: only diagnose failures provable without running code. */
@@ -104,8 +105,7 @@ final class DspdAnalyzer {
             if(text.matches("0[xX][0-9A-Fa-f]+"))return new Value(Type.NUMBER,Integer.parseInt(text.substring(2),16));
             if(text.matches("-?\\d+"))return new Value(Type.NUMBER,Integer.parseInt(text));
             if(text.matches("-?\\d+\\.\\d+")) {
-                double value=Double.parseDouble(text);if(!Double.isFinite(value))throw new NumberFormatException();
-                return new Value(Type.NUMBER,value);
+                return new Value(Type.NUMBER, DecimalLiteral.parse(text));
             }
         } catch(NumberFormatException invalid){error("E2004","Numeric literal outside supported range",atom.position());return UNKNOWN;}
         if(text.equalsIgnoreCase("true")||text.equalsIgnoreCase("false"))return new Value(Type.BOOLEAN,Boolean.parseBoolean(text));
@@ -202,16 +202,12 @@ final class DspdAnalyzer {
     }
     private void parameterArguments(Call call,List<Value> args) {
         try {
-            if(args.get(1).constant()!=null)ChannelNames.index(args.get(1).constant().toString());
+            int channel = args.get(1).constant() == null ? 0 : ChannelNames.index(args.get(1).constant().toString());
             if(args.get(2).constant()!=null) {
                 var kind=ParameterKind.valueOf(args.get(2).constant().toString().strip().toUpperCase(Locale.ROOT));
                 if(args.size()==4 && args.get(3).type()!=Type.UNKNOWN && args.get(3).constant()!=null) {
                     Object value=args.get(3).constant();
-                    double scalar;
-                    if(value instanceof Number number)scalar=number.doubleValue();
-                    else if(kind==ParameterKind.MUTE && value instanceof Boolean bool)scalar=bool?1:0;
-                    else throw new IllegalArgumentException("Expected a number, or a boolean for mute");
-                    kind.valueToRaw(scalar);
+                    ParameterChange.fromInput(channel, kind, value);
                 }
             }
         } catch(IllegalArgumentException invalid) {error("E2004","Invalid parameter argument: "+invalid.getMessage(),call.position());}

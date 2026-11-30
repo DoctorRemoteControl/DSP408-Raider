@@ -41,6 +41,11 @@ class ScriptParametersTest {
                 assert(change.targetValue == -3);
                 assert(change.rounded == true);
                 print(change.payloadHex);
+                let nearMidpoint = -19.850000000000000001;
+                let close = planChange(snapshot, "Out2", "gain", nearMidpoint);
+                assert(close.targetValue == -19.9);
+                assert(close.rounded);
+                assert(planChange(snapshot, "Out2", "gain", -19.85).targetValue == -19.8);
                 assert(planChange(snapshot, "Out3", "gain", -6).status == "UNCHANGED");
                 assert(planChange(snapshot, "InA", "mute", true).status == "READY");
                 """,new PrintStream(output));
@@ -52,6 +57,7 @@ class ScriptParametersTest {
                 "connect(); parameter(null,\"Out99\",\"gain\");",
                 "connect(); planChange(null,\"Out2\",\"gaim\",0);",
                 "connect(); planChange(null,\"Out2\",\"gain\",13);",
+                "let invalid = 12.000000000000000001; connect(); planChange(null,\"Out2\",\"gain\",invalid);",
                 "connect(); planChange(null,\"Out2\",\"delay\",-1);",
                 "connect(); planChange(null,\"Out2\",\"mute\",2);"}) {
             var result=DspdCompiler.compile(source);

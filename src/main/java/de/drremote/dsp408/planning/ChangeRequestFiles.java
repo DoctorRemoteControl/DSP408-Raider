@@ -18,7 +18,7 @@ import java.util.Set;
 public final class ChangeRequestFiles {
     private static final ObjectMapper MAPPER = new ObjectMapper(JsonFactory.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build())
-            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+            .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS, DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
     private ChangeRequestFiles() { }
 
@@ -37,11 +37,8 @@ public final class ChangeRequestFiles {
             try { kind = ParameterKind.valueOf(name.toUpperCase(Locale.ROOT)); }
             catch (IllegalArgumentException invalid) { throw new IllegalArgumentException("Unknown parameter: " + name); }
             var value = entry.path("value");
-            double scalar;
-            if (kind == ParameterKind.MUTE && value.isBoolean()) scalar = value.asBoolean() ? 1 : 0;
-            else if (value.isNumber()) scalar = value.doubleValue();
-            else throw new IllegalArgumentException("value must be numeric (or boolean for mute)");
-            result.add(new ParameterChange(channel, kind, scalar));
+            Object target = value.isNumber() ? value.numberValue() : value.isBoolean() ? value.booleanValue() : null;
+            result.add(ParameterChange.fromInput(channel, kind, target));
         }
         return new ChangeRequest(version, result);
     }

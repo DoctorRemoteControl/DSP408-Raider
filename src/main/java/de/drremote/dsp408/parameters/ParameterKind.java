@@ -1,5 +1,6 @@
 package de.drremote.dsp408.parameters;
 
+import java.math.BigDecimal;
 import java.util.Locale;
 
 /** Scalar metadata and wire conversion shared by readers, reports and capture decoders. */
@@ -34,17 +35,28 @@ public enum ParameterKind {
     }
 
     public int valueToRaw(double value) {
-        if(!Double.isFinite(value) || value<minimum || value>maximum || (this==MUTE && value!=0 && value!=1))
-            throw new IllegalArgumentException(label+" value outside supported range");
-        return switch(this) {
+        if (!Double.isFinite(value)) throw new IllegalArgumentException(label + " value outside supported range");
+        return valueToRaw(BigDecimal.valueOf(value));
+    }
+
+    public int valueToRaw(BigDecimal value) {
+        if (value.compareTo(BigDecimal.valueOf(minimum)) < 0 || value.compareTo(BigDecimal.valueOf(maximum)) > 0)
+            throw new IllegalArgumentException(label + " value outside supported range");
+        return switch (this) {
             case GAIN -> {
-                int scale = value <= -20 ? 2 : 10;
-                int lower = (int) Math.floor(value * scale);
-                int nearest = value >= (lower + 0.5) / scale ? lower + 1 : lower;
-                yield nearest + (value <= -20 ? 120 : 280);
+                boolean coarse = value.compareTo(BigDecimal.valueOf(-20)) <= 0;
+                int scale = coarse ? 2 : 10;
+                int lower = (int) Math.floor(value.doubleValue() * scale);
+                var midpoint = BigDecimal.valueOf((lower + 0.5) / scale);
+                int nearest = value.compareTo(midpoint) >= 0 ? lower + 1 : lower;
+                yield nearest + (coarse ? 120 : 280);
             }
-            case DELAY -> (int)Math.round(value*96);
-            case MUTE -> (int)value;
+            case DELAY -> (int)Math.round(value.doubleValue() * 96);
+            case MUTE -> {
+                if (value.signum() != 0 && value.compareTo(BigDecimal.ONE) != 0)
+                    throw new IllegalArgumentException(label + " value outside supported range");
+                yield value.intValue();
+            }
         };
     }
 

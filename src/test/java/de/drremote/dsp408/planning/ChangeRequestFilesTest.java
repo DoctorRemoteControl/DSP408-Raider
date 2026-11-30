@@ -12,6 +12,14 @@ import java.nio.file.Path;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ChangeRequestFilesTest {
+    @Test void gainReadsTheExactDecimalBeforeChoosingTheFaderPosition() throws Exception {
+        String request = "{\"device_version\":\"FIR408 V0113P\",\"changes\":[{\"channel\":\"Out2\",\"parameter\":\"gain\",\"value\":%s}]}";
+        var change = read(request.formatted("-19.850000000000000001")).changes().getFirst();
+        assertEquals(81, change.writeRaw());
+        assertEquals("-19.850000000000000001", change.requestedValue().toPlainString());
+        assertThrows(IllegalArgumentException.class, () -> read(request.formatted("12.000000000000000001")));
+    }
+
     @TempDir Path temp;
 
     private ChangeRequest read(String document) throws Exception {
