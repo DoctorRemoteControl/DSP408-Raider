@@ -37,7 +37,12 @@ public enum ParameterKind {
         if(!Double.isFinite(value) || value<minimum || value>maximum || (this==MUTE && value!=0 && value!=1))
             throw new IllegalArgumentException(label+" value outside supported range");
         return switch(this) {
-            case GAIN -> (int)Math.round(value<=-20 ? (value+60)*2 : (value+28)*10);
+            case GAIN -> {
+                int scale = value <= -20 ? 2 : 10;
+                int lower = (int) Math.floor(value * scale);
+                int nearest = value >= (lower + 0.5) / scale ? lower + 1 : lower;
+                yield nearest + (value <= -20 ? 120 : 280);
+            }
             case DELAY -> (int)Math.round(value*96);
             case MUTE -> (int)value;
         };

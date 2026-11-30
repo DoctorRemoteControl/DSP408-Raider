@@ -987,7 +987,7 @@
       ],
       "mapping_source": "DspGainMapping.dbToDeviceValue()",
       "raw_to_gui": "db = raw <= 80 ? ((raw / 2.0) - 60.0) : ((raw / 10.0) - 28.0)",
-      "gui_to_raw": "raw = db <= -20.0 ? round((db + 60.0) * 2.0) : round((db + 28.0) * 10.0)",
+      "gui_to_raw": "raw = db <= -20.0 ? 120 + nearest(db * 2) : 280 + nearest(db * 10); exact decimal midpoints select the higher gain",
       "raw_range_for_gui": [
         0,
         400
@@ -1096,15 +1096,15 @@
         -12,
         12
       ],
-      "raw_to_gui": "db = (raw / 10.0) - 12.0",
-      "gui_to_raw": "raw = round((db + 12.0) * 10.0)",
+      "raw_to_gui": "db = (raw - 120) / 10.0",
+      "gui_to_raw": "raw = 120 + trunc(db * 10.0)",
       "raw_range_for_gui": [
         0,
         240
       ],
       "mapping_model": "linear_0.1db_steps",
-      "note": "PEQ gain writes use 0.1 dB storage steps across -12 dB .. +12 dB.",
-      "status": "observed_on_fir408_peq_captures"
+      "note": "The editor text field keeps the first fractional digit. The numeric encoder multiplies the supplied dB by ten in binary64 and truncates before adding 120. See 0x00402ACC and text handler 0x00656D48.",
+      "status": "confirmed_in_editor_v112"
     },
     "geq_gain": {
       "ui_unit": "dB",

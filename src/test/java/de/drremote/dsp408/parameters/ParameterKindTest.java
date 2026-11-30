@@ -7,6 +7,15 @@ import org.junit.jupiter.params.provider.CsvSource;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ParameterKindTest {
+    @Test
+    void channelGainUsesTheNearestStepAndResolvesDecimalMidpointsUpward() {
+        for (int raw = 0; raw < 400; raw++) {
+            double midpoint = raw < 80 ? (raw - 119.5) / 2 : (raw - 279.5) / 10;
+            assertEquals(raw, ParameterKind.GAIN.valueToRaw(Math.nextDown(midpoint)));
+            assertEquals(raw + 1, ParameterKind.GAIN.valueToRaw(midpoint));
+        }
+    }
+
     @ParameterizedTest @CsvSource({"279,-0.1","281,0.1","249,-3.1","81,-19.9","79,-20.5"})
     void representableGainsDoNotAcquireSubtractionNoise(int raw,double db) {
         assertEquals(db,ParameterKind.GAIN.rawToValue(raw));

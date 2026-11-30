@@ -507,7 +507,7 @@
         "write_setter": "0x00415488",
         "write_constructor": "0x00415590"
       },
-      "numeric_api_quantization": "Clamp dB to -60..12 and round to the nearest step in the corresponding part of the scale",
+      "numeric_api_quantization": "Clamp dB to -60..12 and round to the nearest step in the corresponding part of the scale, with decimal midpoints selecting the higher gain",
       "note": "All input and output channel gain faders use the same position range. The v1.05 editor sends the selected fader position minus its minimum.",
       "status": "decoded_from_editor_v1_05"
     },
@@ -607,12 +607,12 @@
     "peq_gain": {
       "ui_unit": "dB",
       "gui_range": [-12, 12],
-      "raw_to_gui": "db = (raw / 10.0) - 12.0",
-      "gui_to_raw": "raw = round((db + 12.0) * 10.0)",
+      "raw_to_gui": "db = (raw - 120) / 10.0",
+      "gui_to_raw": "raw = 120 + trunc(db * 10.0)",
       "raw_range_for_gui": [0, 240],
       "mapping_model": "linear_0.1db_steps",
-      "note": "PEQ gain writes follow the same observed 0.1 dB storage step model as GEQ gain across -12 dB .. +12 dB.",
-      "status": "observed_plus_inferred_strong"
+      "note": "The editor text field keeps the first fractional digit. The numeric encoder multiplies the supplied dB by ten in binary64 and truncates before adding 120. See 0x00421188 and text handler 0x0063A070.",
+      "status": "confirmed_in_editor_v105"
     },
     "geq_gain": {
       "ui_unit": "dB",
@@ -667,9 +667,10 @@
     "gate": {
       "threshold_db": [-90, 0],
       "threshold_step_db": 0.5,
+      "editor_conversion": "The v1.05 gate, compressor and limiter edit handlers multiply signed dB by 2 and truncate toward zero (0x0045ECAC, 0x004588B8, 0x004623F8).",
       "threshold_mapping": {
         "raw_to_gui": "db = (raw / 2.0) - 90.0",
-        "gui_to_raw": "raw = (db + 90.0) * 2.0 for 0.5 dB steps",
+        "gui_to_raw": "raw = 180 + trunc(2.0 * db)",
         "raw_range_for_gui": [
           0,
           180
@@ -778,7 +779,7 @@
       },
       "threshold_mapping": {
         "raw_to_gui": "db = (raw / 2.0) - 90.0",
-        "gui_to_raw": "raw = (db + 90.0) * 2.0 for 0.5 dB steps",
+        "gui_to_raw": "raw = 180 + trunc(2.0 * db)",
         "raw_range_for_gui": [
           0,
           220
@@ -2870,6 +2871,7 @@
       "verification": "The factory configuration equals DSP408 V0104 byte for byte. Executing every crossover and dynamics setter in emulation confirmed storage positions, including Out2 crossover and InD gate across block boundaries. Addressed reads returned all 29 blocks and rejected block 0x1D without changing configuration."
     },
     "compact_dynamics": {
+      "editor_threshold": "The DSP204 v1.05 gate/compressor/limiter handlers at 0x45E83C/0x458448/0x461F88 and DSP206 v1.05 handlers at 0x45E998/0x4585A4/0x4620E4 truncate signed dB times two before adding 180.",
       "status": "decoded_from_editor_and_verified_in_firmware_emulation",
       "profiles_ref": "#/parameters/crossover/compact_layout/profiles",
       "read_command": "0x27",
@@ -4339,7 +4341,7 @@
           },
           "threshold": {
             "raw_to_gui": "db = (raw / 2.0) - 90.0",
-            "gui_to_raw": "raw = (db + 90.0) * 2.0 for 0.5 dB steps",
+            "gui_to_raw": "raw = 180 + trunc(2.0 * db)",
             "raw_range_for_gui": [
               0,
               180
@@ -4456,7 +4458,7 @@
           },
           "threshold": {
             "raw_to_gui": "db = (raw / 2.0) - 90.0",
-            "gui_to_raw": "raw = (db + 90.0) * 2.0 for 0.5 dB steps",
+            "gui_to_raw": "raw = 180 + trunc(2.0 * db)",
             "raw_range_for_gui": [
               0,
               180
@@ -4652,7 +4654,7 @@
           },
           "threshold": {
             "raw_to_gui": "db = (raw / 2.0) - 90.0",
-            "gui_to_raw": "raw = round((db + 90.0) * 2.0)",
+            "gui_to_raw": "raw = 180 + trunc(2.0 * db)",
             "raw_range_for_gui": [0, 220],
             "status": "inferred_strong"
           },
@@ -4841,7 +4843,7 @@
           },
           "threshold": {
             "raw_to_gui": "db = (raw / 2.0) - 90.0",
-            "gui_to_raw": "raw = round((db + 90.0) * 2.0)",
+            "gui_to_raw": "raw = 180 + trunc(2.0 * db)",
             "raw_range_for_gui": [0, 220],
             "status": "inferred_strong"
           },
@@ -5076,7 +5078,7 @@
           },
           "threshold": {
             "raw_to_gui": "db = (raw / 2.0) - 90.0",
-            "gui_to_raw": "raw = (db + 90.0) * 2.0 for 0.5 dB steps",
+            "gui_to_raw": "raw = 180 + trunc(2.0 * db)",
             "raw_range_for_gui": [
               0,
               220
@@ -5363,7 +5365,7 @@
           },
           "threshold": {
             "raw_to_gui": "db = (raw / 2.0) - 90.0",
-            "gui_to_raw": "raw = (db + 90.0) * 2.0 for 0.5 dB steps",
+            "gui_to_raw": "raw = 180 + trunc(2.0 * db)",
             "raw_range_for_gui": [
               0,
               220
