@@ -618,10 +618,11 @@
       "ui_unit": "dB",
       "gui_range": [-12, 12],
       "raw_to_gui": "db = (raw / 10.0) - 12.0",
-      "gui_to_raw": "raw = round((db + 12.0) * 10.0)",
+      "gui_to_raw": "raw = 120 + nearest(db * 10); the numeric API selects the higher gain at a decimal midpoint",
+      "editor_control": "All 124 v1.05 TAdvTrackBar controls have maximum 240 and initial position 120. The four change handlers at 0x4646C0, 0x4649B0, 0x464CBC and 0x464FC8 read the integer fader position.",
       "raw_range_for_gui": [0, 240],
-      "note": "Inferred strongly from a full-range InA 20 Hz GEQ fader series whose observed raw values climbed up to 240 at the positive end and align with 0.1 dB storage steps across a -12 dB .. +12 dB GUI range.",
-      "status": "observed_plus_inferred_strong"
+      "note": "One fader step is 0.1 dB. The captured InA 20 Hz fader sweep reaches raw 240 at +12 dB.",
+      "status": "confirmed_in_editor_v105_and_capture"
     },
     "delay": {
       "editor_control": {
@@ -2669,7 +2670,7 @@
         "field_mappings": {
           "band_gain": {
             "raw_to_gui": "db = (raw / 10.0) - 12.0",
-            "gui_to_raw": "raw = round((db + 12.0) * 10.0)",
+            "gui_to_raw": "raw = 120 + nearest(db * 10); the numeric API selects the higher gain at a decimal midpoint",
             "raw_range_for_gui": [0, 240],
             "status": "observed_plus_inferred_strong"
           }
@@ -2736,7 +2737,7 @@
         "field_mappings": {
           "band_gain": {
             "raw_to_gui": "db = (raw / 10.0) - 12.0",
-            "gui_to_raw": "raw = round((db + 12.0) * 10.0)",
+            "gui_to_raw": "raw = 120 + nearest(db * 10); the numeric API selects the higher gain at a decimal midpoint",
             "raw_range_for_gui": [0, 240],
             "status": "observed_plus_inferred_strong"
           }
