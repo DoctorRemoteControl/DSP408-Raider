@@ -196,7 +196,7 @@ public final class Fir408Memory {
         int qRaw = u8(memory, offset + 4);
         double q = Filters.SCALE.q(qRaw);
         return formatFrequency(Filters.SCALE.frequencyHz(u16(memory, offset + 2)))
-                + " q=" + formatQ(q) + " (raw " + qRaw + (Double.isFinite(q) ? ", estimate" : "") + ")"
+                + " q=" + formatQ(q) + " (raw " + qRaw + ")"
                 + " g=" + formatDb(peqGainDb(u16(memory, offset)))
                 + " type=" + peqType(u8(memory, offset + 5));
     }

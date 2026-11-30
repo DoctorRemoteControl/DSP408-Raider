@@ -1056,22 +1056,23 @@
         0,
         100
       ],
-      "raw_to_gui": "q estimate = max(0.4, 128.0 / pow(1.0596, 100 - raw))",
+      "raw_to_gui": "q = round(2^((raw - 16) / 12), raw <= 20 ? 2 : raw <= 61 ? 1 : 0)",
       "gui_to_raw": "x = log(128.0 / q) / log(1.0596); raw = 100 - trunc(x + (first_fractional_digit(format(\"%1.10f\", x)) > 4 ? 1 : 0))",
-      "mapping_model": "selector_inverse_with_display_estimate",
-      "note": "Display values are estimates derived from the selector curve. Retain the raw selector for comparison and readback.",
+      "mapping_model": "nominal_q_with_logarithmic_selector_inverse",
+      "note": "The nominal display formula matches all 101 editor selectors. Text entry uses the separate logarithmic inverse.",
       "status": "observed_original_gui_plus_live_block_read_2026_07_16",
       "logarithmic_approximation": {
         "raw_to_gui": "q = raw == 100 ? 128.0 : 0.4 * pow(10.0, raw / 40.0)",
         "gui_to_raw": "raw = q >= 128.0 ? 100 : round(40.0 * log(q / 0.4) / log(10.0))",
         "note": "The existing client approximation is retained for compatibility."
       },
-      "display_estimate": {
-        "model": "inverse_selector_curve",
-        "numerator": 128.0,
-        "exponent_base": 1.0596,
-        "exponent_origin": 100,
-        "minimum": 0.4
+      "nominal_display": {
+        "model": "rounded_octave_steps",
+        "reference_raw": 16,
+        "reference_q": 1,
+        "steps_per_octave": 12,
+        "two_decimals_through_raw": 20,
+        "one_decimal_through_raw": 61
       },
       "selector_inverse": {
         "exponent_base": 1.0596,

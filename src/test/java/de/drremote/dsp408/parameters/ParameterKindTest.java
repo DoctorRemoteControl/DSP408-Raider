@@ -35,6 +35,16 @@ class ParameterKindTest {
         assertEquals(raw,ParameterKind.DELAY.valueToRaw(ms));
     }
 
+    @Test void delayTruncatesPartialTicksAndRecoversEveryStoredValue() {
+        var delay = ParameterKind.DELAY;
+        assertEquals(96, delay.valueToRaw(1.01));
+        assertEquals(4, delay.valueToRaw(0.05208333333333333));
+        assertEquals(5, delay.valueToRaw(5.0 / 96.0));
+        for (int raw = 0; raw <= delay.rawMaximum(); raw++) {
+            assertEquals(raw, delay.valueToRaw(delay.rawToValue(raw)));
+        }
+    }
+
     @Test void writePayloadsMatchObservedWireBytesWithoutTransmitting() {
         assertArrayEquals(new byte[]{0,1,4,0x34,4,(byte)0xdc,0},ParameterKind.GAIN.writePayload(4,-6));
         assertArrayEquals(new byte[]{0,1,4,0x38,11,(byte)0x80,7},ParameterKind.DELAY.writePayload(11,20));

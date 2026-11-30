@@ -52,21 +52,9 @@ final class MiniPeqReadback {
                 format(gain, 240, raw -> String.format(Locale.ROOT, "%.1f dB", (raw - 120) / 10.0)),
                 format(frequency, FilterCatalog.FREQUENCY_RAW_MAX,
                         raw -> FilterCatalog.formatFrequency(filters.v0104FrequencyHz(raw))),
-                format(q, FilterCatalog.PEQ_Q_RAW_MAX, MiniPeqReadback::formatQ),
+                format(q, FilterCatalog.PEQ_Q_RAW_MAX, raw -> String.format(Locale.ROOT, "%.2f", FilterCatalog.nominalPeqQ(raw))),
                 format(type, TYPES.size() - 1, TYPES::get), state(mask, band),
                 raw(gain, "0x%04X"), raw(frequency, "0x%04X"), raw(q, "0x%02X"), raw(type, "0x%02X"), raw(mask, "0x%04X")));
-    }
-
-    private static String formatQ(int raw) {
-        // The original Mini editor rounds Q to different precisions along the curve.
-        int scale = 1;
-        if (raw <= 20) {
-            scale = 100;
-        } else if (raw <= 61) {
-            scale = 10;
-        }
-        double q = Math.pow(2.0, (raw - 16) / 12.0);
-        return String.format(Locale.ROOT, "%.2f", Math.round(q * scale) / (double) scale);
     }
 
     private static OptionalInt read(BlockData data, int address, int width) {

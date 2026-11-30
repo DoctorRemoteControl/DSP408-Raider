@@ -11,7 +11,7 @@ public final class Fir408FilterScale {
     private final double referenceHz;
     private final int referenceRaw;
     private final double exponentBase;
-    private final boolean qEstimate;
+    private final boolean qModel;
 
     public Fir408FilterScale(JsonNode catalog) {
         JsonNode frequency = catalog.at("/value_models/peq_frequency/editor_v112_formula");
@@ -19,7 +19,8 @@ public final class Fir408FilterScale {
         referenceRaw = frequency.path("reference_raw").asInt(-1);
         exponentBase = frequency.path("exponent_base").asDouble(Double.NaN);
         JsonNode q = catalog.at("/value_models/peq_q");
-        qEstimate = "inverse_selector_curve".equals(q.at("/display_estimate/model").asText())
+        qModel = "rounded_octave_steps".equals(q.at("/nominal_display/model").asText())
+                || "inverse_selector_curve".equals(q.at("/display_estimate/model").asText())
                 || q.path("editor_v112_lookup").isObject();
     }
 
@@ -39,8 +40,8 @@ public final class Fir408FilterScale {
                 && Double.isFinite(exponentBase) && exponentBase > 1.0;
     }
 
-    public boolean hasQEstimate() {
-        return qEstimate;
+    public boolean hasQModel() {
+        return qModel;
     }
 
     public double frequencyHz(int raw) {
@@ -51,6 +52,6 @@ public final class Fir408FilterScale {
     }
 
     public double q(int raw) {
-        return qEstimate ? FilterCatalog.estimatePeqQ(raw) : Double.NaN;
+        return qModel ? FilterCatalog.nominalPeqQ(raw) : Double.NaN;
     }
 }

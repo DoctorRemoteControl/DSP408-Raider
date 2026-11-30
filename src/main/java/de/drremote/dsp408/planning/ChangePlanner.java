@@ -4,7 +4,6 @@ import de.drremote.dsp408.model.DeviceIdentity;
 import de.drremote.dsp408.parameters.BlockData;
 import de.drremote.dsp408.parameters.Evidence;
 import de.drremote.dsp408.parameters.ParameterDefinition;
-import de.drremote.dsp408.parameters.ParameterKind;
 import de.drremote.dsp408.parameters.ParameterProfile;
 import de.drremote.dsp408.parameters.ParameterProfiles;
 import de.drremote.dsp408.parameters.ParameterValue;
@@ -25,7 +24,6 @@ public final class ChangePlanner {
             throw new IllegalArgumentException("Requested device_version differs from snapshot: " + request.deviceVersion() + " / " + version);
         var profile = ParameterProfiles.forVersion(version);
         boolean compact = DeviceIdentity.isCompactClassic(version);
-        boolean v0104 = compact || "DSP408 V0104".equalsIgnoreCase(version.strip());
         var entries = new ArrayList<ChangePlan.Entry>();
         var groups = new HashMap<List<ParameterDefinition>, ChangePlan.Entry>();
         for (var change : request.changes()) {
@@ -41,8 +39,7 @@ public final class ChangePlanner {
             }
             var parameter = definition.orElseThrow();
             var before = parameter.read(baseline);
-            int targetRaw = v0104 && change.kind() == ParameterKind.DELAY
-                    ? (int) (change.value() * 96.0) : change.writeRaw();
+            int targetRaw = change.writeRaw();
             ChangePlan.Status status;
             String reason;
             if (before.status() != ParameterValue.Status.CONFIRMED) {

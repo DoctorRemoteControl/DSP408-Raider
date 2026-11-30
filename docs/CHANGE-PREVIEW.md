@@ -72,10 +72,9 @@ produces UNCHANGED when −6.0 dB is already set. Mute compares the relevant
 channel bit in the stored mask. Gain supports −60..12 dB and delay 0..680 ms.
 Out-of-range values are rejected.
 
-Delay on DSP204 and DSP206 V0104 or V0104P and DSP408 V0104 uses the
-editor's integer truncation at 96 ticks/ms.
-FIR408 V0113P delay rounds to the nearest tick. Both report the encoded
-target. See [parameter encoding](PARAMETERS.md).
+On DSP204 and DSP206 V0104 or V0104P, DSP408 V0104 and FIR408 V0113P, the
+planner truncates delay at 96 ticks/ms. A request for 1.01 ms encodes
+as 96 ticks, and the preview reports 1 ms. See [parameter encoding](PARAMETERS.md).
 
 Request order is preserved. Available fields in a partial snapshot can be
 evaluated; requested missing fields are BLOCKED. Existing blocks must contain

@@ -51,6 +51,14 @@ class ChangePlannerTest {
         assertTrue(result.entries().stream().allMatch(e->e.payloadHex().isEmpty()));
     }
 
+    @Test void firDelayPlanTruncatesTheWireTickAndReportsTheActualTarget() throws Exception {
+        var result = plan(reference(), new ParameterChange(11, ParameterKind.DELAY, 1.01));
+        var entry = result.entries().getFirst();
+        assertEquals("00 01 04 38 0B 60 00", entry.payloadHex());
+        assertEquals(96, entry.targetRaw());
+        assertEquals(1.0, entry.change().targetValue());
+    }
+
     @Test void v0104DelayPlanUsesTheEditorTickForPreviewAndNoOpDetection() throws Exception {
         String version = "DSP408 V0104";
         var request = new ChangeRequest(version, List.of(new ParameterChange(11, ParameterKind.DELAY, 1.007)));

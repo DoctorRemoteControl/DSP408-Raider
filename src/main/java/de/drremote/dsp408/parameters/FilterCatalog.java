@@ -35,12 +35,14 @@ public final class FilterCatalog {
         return label.isTextual() ? label.asText() : "mode#0x%02X".formatted(raw);
     }
 
-    /** Estimate the displayed Q from the selector curve used by the DSP408 profiles. */
-    public static double estimatePeqQ(int raw) {
+    /** Nominal editor Q for a full-size or Mini PEQ selector. */
+    public static double nominalPeqQ(int raw) {
         if (raw < 0 || raw > PEQ_Q_RAW_MAX) {
             return Double.NaN;
         }
-        return Math.max(0.4, 128.0 / Math.pow(1.0596, PEQ_Q_RAW_MAX - raw));
+        int scale = raw <= 20 ? 100 : raw <= 61 ? 10 : 1;
+        double q = Math.pow(2.0, (raw - 16) / 12.0);
+        return Math.round(q * scale) / (double) scale;
     }
 
     public static String formatFrequency(double hz) {

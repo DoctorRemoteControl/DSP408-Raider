@@ -51,7 +51,11 @@ public enum ParameterKind {
                 int nearest = value.compareTo(midpoint) >= 0 ? lower + 1 : lower;
                 yield nearest + (coarse ? 120 : 280);
             }
-            case DELAY -> (int)Math.round(value.doubleValue() * 96);
+            case DELAY -> {
+                double ms = value.doubleValue();
+                int ticks = (int) (ms * 96.0);
+                yield ms < ticks / 96.0 ? ticks - 1 : ticks;
+            }
             case MUTE -> {
                 if (value.signum() != 0 && value.compareTo(BigDecimal.ONE) != 0)
                     throw new IllegalArgumentException(label + " value outside supported range");

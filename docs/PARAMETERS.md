@@ -16,8 +16,8 @@ classes for now.
 | Delay | 0 to 680 ms | 0 to 65280 | u16 little endian, 96 steps/ms | 0x38 |
 
 Gain is calculated as `raw / 2 − 60` up to raw value 80 and `raw / 10 − 28`
-above that. The planner rounds gain and FIR408 V0113P delay to the nearest
-representable raw value. On DSP204 and DSP206 V0104 or V0104P and DSP408 V0104,
+above that. The planner rounds gain to the nearest representable raw value.
+On DSP204 and DSP206 V0104 or V0104P, DSP408 V0104 and FIR408 V0113P,
 delay conversion truncates `ms × 96` to an
 integer, so 1.007 ms encodes as 96 ticks, or 1.000 ms. Explicit application
 uses the same planned value. Invalid values, NaN and infinity are rejected.

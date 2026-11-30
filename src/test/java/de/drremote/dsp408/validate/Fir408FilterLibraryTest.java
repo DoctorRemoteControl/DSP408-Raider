@@ -51,8 +51,8 @@ class Fir408FilterLibraryTest {
         assertEquals(1440, configOffset("0x" + dspUnit.path("block_hex").asText(), dspUnit.path("offset_dec").asInt()));
         assertEquals(1560, fir.at("/parameters/delay/read/unit_selector_readback/editor_expected_absolute_offset").asInt());
 
-        assertEquals(dsp.at("/value_models/peq_q/display_estimate"),
-                fir.at("/value_models/peq_q/display_estimate"));
+        assertEquals(dsp.at("/value_models/peq_q/nominal_display"),
+                fir.at("/value_models/peq_q/nominal_display"));
         JsonNode dspFrequency = dsp.at("/value_models/peq_frequency");
         JsonNode firFrequency = fir.at("/value_models/peq_frequency/editor_v112_formula");
         assertEquals(dspFrequency.path("reference_raw").asInt(), firFrequency.path("reference_raw").asInt());
@@ -164,12 +164,13 @@ class Fir408FilterLibraryTest {
     void filterAndMatrixModelsMatchTheFirSelectorAndWireLayout(String library) throws IOException {
         JsonNode catalog = JSON.readTree(Path.of(library).toFile());
         JsonNode q = catalog.at("/value_models/peq_q");
-        JsonNode estimate = q.path("display_estimate");
-        assertEquals("inverse_selector_curve", estimate.path("model").asText());
-        assertEquals(128.0, estimate.path("numerator").asDouble());
-        assertEquals(1.0596, estimate.path("exponent_base").asDouble());
-        assertEquals(100, estimate.path("exponent_origin").asInt());
-        assertEquals(0.4, estimate.path("minimum").asDouble());
+        JsonNode display = q.path("nominal_display");
+        assertEquals("rounded_octave_steps", display.path("model").asText());
+        assertEquals(16, display.path("reference_raw").asInt());
+        assertEquals(1, display.path("reference_q").asInt());
+        assertEquals(12, display.path("steps_per_octave").asInt());
+        assertEquals(20, display.path("two_decimals_through_raw").asInt());
+        assertEquals(61, display.path("one_decimal_through_raw").asInt());
         JsonNode inverse = q.path("selector_inverse");
         assertEquals(128.0, inverse.path("maximum_q").asDouble());
         assertEquals(1.0596, inverse.path("exponent_base").asDouble());

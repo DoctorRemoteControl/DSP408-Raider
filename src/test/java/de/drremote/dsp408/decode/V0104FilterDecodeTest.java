@@ -21,13 +21,13 @@ class V0104FilterDecodeTest {
 
     V0104FilterDecodeTest() throws IOException { }
 
-    @Test void peqReportsAnEstimatedQAndPreservesTheRawSelector() throws IOException {
+    @Test void peqReportsEditorQAndPreservesTheRawSelector() throws IOException {
         var result = decoder.decode(frame("00 01 0A 33 00 07 78 00 64 00 5D 00 01"));
 
         assertTrue(result.matched(), result::format);
         assertEquals("$.parameters.peq_input.write", result.parameterPath());
         assertTrue(result.details().contains("freq      = 198.4 Hz (raw 100)"), result::format);
-        assertTrue(result.details().contains("q         = 85.35 (raw 93, estimate)"), result::format);
+        assertTrue(result.details().contains("q         = 85.00 (raw 93)"), result::format);
         assertTrue(result.details().contains("bypass    = on (raw 1)"), result::format);
     }
 
@@ -37,7 +37,7 @@ class V0104FilterDecodeTest {
         assertTrue(result.matched(), result::format);
         assertEquals("PEQ Out8 / band 9", result.headline());
         assertTrue(result.details().contains("freq      = 1.00 kHz (raw 170)"), result::format);
-        assertTrue(result.details().contains("q         = 1.32 (raw 21, estimate)"), result::format);
+        assertTrue(result.details().contains("q         = 1.30 (raw 21)"), result::format);
     }
 
     @ParameterizedTest

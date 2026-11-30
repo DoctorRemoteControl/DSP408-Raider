@@ -144,7 +144,7 @@ class ChannelWriteDecodeTest {
         assertTrue(complete.matched(), complete::format);
         assertEquals("$.parameters.crossover.write.high_pass", complete.parameterPath());
         assertEquals("observed_fir408_out1_out8_iir_gui_capture", complete.status());
-        assertTrue(complete.format().contains("0.99 (raw 16, estimate)"), complete::format);
+        assertTrue(complete.format().contains("1.00 (raw 16)"), complete::format);
         var shortForm = decode(new byte[]{0, 1, 5, 0x32, 11, (byte) 170, 0, 10});
         assertTrue(shortForm.matched(), shortForm::format);
         assertEquals("$.parameters.crossover.write.high_pass.legacy_short_form_warning", shortForm.parameterPath());
@@ -159,7 +159,7 @@ class ChannelWriteDecodeTest {
         assertEquals("$.parameters.crossover.write.low_pass", result.parameterPath());
         assertTrue(result.details().contains("freq      = 20.16 kHz (raw 300)"), result::format);
         assertTrue(result.details().contains("bypass   = on"), result::format);
-        assertTrue(result.details().contains("q         = 0.70 (raw 10, estimate)"), result::format);
+        assertTrue(result.details().contains("q         = 0.71 (raw 10)"), result::format);
         assertFalse(result.details().stream().anyMatch(detail -> detail.startsWith("slope")), result::format);
     }
 
@@ -192,13 +192,13 @@ class ChannelWriteDecodeTest {
         assertFalse(decoder.decode(frame).matched());
     }
 
-    @Test void firPeqAndCrossoverUseTheFrequencyModelAndEstimateQ() throws Exception {
+    @Test void firPeqAndCrossoverUseTheEditorFrequencyAndQ() throws Exception {
         var peq = decode(new byte[]{0, 1, 10, 0x33, 4, 0, 120, 0, 91, 0, 21, 0, 0});
         assertTrue(peq.format().contains("161.2 Hz (raw 91)"), peq::format);
-        assertTrue(peq.format().contains("1.32 (raw 21, estimate)"), peq::format);
+        assertTrue(peq.format().contains("1.30 (raw 21)"), peq::format);
         var crossover = decode(new byte[]{0, 1, 6, 0x32, 11, 95, 0, 10, 10});
         assertTrue(crossover.format().contains("176.8 Hz (raw 95)"), crossover::format);
-        assertTrue(crossover.format().contains("0.70 (raw 10, estimate)"), crossover::format);
+        assertTrue(crossover.format().contains("0.71 (raw 10)"), crossover::format);
         var unknownQ = decode(new byte[]{0, 1, 10, 0x33, 4, 0, 120, 0, 91, 0, (byte) 0xFF, 0, 0});
         assertTrue(unknownQ.format().contains("unknown (raw 255)"), unknownQ::format);
     }
@@ -207,7 +207,7 @@ class ChannelWriteDecodeTest {
         var mapper = new ObjectMapper();
         var catalog = mapper.readTree(Path.of("DspLib-408-fir.json").toFile());
         ((ObjectNode) catalog.at("/value_models/peq_frequency")).remove("editor_v112_formula");
-        ((ObjectNode) catalog.at("/value_models/peq_q")).remove("display_estimate");
+        ((ObjectNode) catalog.at("/value_models/peq_q")).remove("nominal_display");
         var decoder = new WriteDecodeService(DspLibLookup.load(mapper.writeValueAsBytes(catalog)));
         byte[] payload = {0, 1, 10, 0x33, 4, 0, 120, 0, 91, 0, 21, 0, 0};
         var result = decoder.decode(new SniffedFrame("PC_TO_DSP", DspFrameCodec.encode(payload),

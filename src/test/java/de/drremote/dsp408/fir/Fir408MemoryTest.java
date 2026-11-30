@@ -34,7 +34,7 @@ class Fir408MemoryTest {
         memory[outputPeq + 4] = (byte) 0xFF;
 
         String report = Fir408Memory.decode(memory);
-        assertTrue(report.contains("161.2Hz q=1.32 (raw 21, estimate)"), report);
+        assertTrue(report.contains("161.2Hz q=1.30 (raw 21)"), report);
         assertTrue(report.contains("176.8Hz q=unknown"), report);
     }
 

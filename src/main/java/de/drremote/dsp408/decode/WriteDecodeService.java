@@ -770,8 +770,8 @@ public final class WriteDecodeService {
         }
         double gainDb = peqGainDb(gainRaw);
         var fir408Filters = lib.fir408Filters();
-        boolean useQEstimate = ordinary || (fir408Filters != null && fir408Filters.hasQEstimate());
-        double qValue = useQEstimate ? FilterCatalog.estimatePeqQ(qRaw)
+        boolean nominalQ = ordinary || (fir408Filters != null && fir408Filters.hasQModel());
+        double qValue = nominalQ ? FilterCatalog.nominalPeqQ(qRaw)
                 : expMap(qRaw, 0, PEQ_Q_RAW_MAX, PEQ_Q_MIN, PEQ_Q_MAX);
 
         String path = compact ? "$.parameters.compact_peq.write.band"
@@ -786,7 +786,7 @@ public final class WriteDecodeService {
                         "band      = " + (band + 1),
                         "gain      = " + format1(gainDb) + " dB (raw " + gainRaw + ")",
                         "freq      = " + filterFrequencyText(frequencyRaw, ordinary) + " (raw " + frequencyRaw + ")",
-                        qField(qValue, qRaw, useQEstimate),
+                        qField(qValue, qRaw),
                         "type_raw  = " + typeRaw + " -> " + lib.peqType(typeRaw),
                         "bypass    = " + (tailRaw != 0 ? "on" : "off") + " (raw " + tailRaw + ")"
                 ));
@@ -840,7 +840,7 @@ public final class WriteDecodeService {
         }
         if (fir) {
             if (hasQ) {
-                details.add(qField(fir408Filters.q(qRaw), qRaw, fir408Filters.hasQEstimate()));
+                details.add(qField(fir408Filters.q(qRaw), qRaw));
             } else {
                 path += ".legacy_short_form_warning";
                 details.add("warning   = short FIR408 write with missing Q context; can change stored Q");
@@ -898,9 +898,8 @@ public final class WriteDecodeService {
         return (raw * PEQ_GAIN_STEP_DB) + PEQ_GAIN_MIN_DB;
     }
 
-    private static String qField(double value, int raw, boolean estimate) {
-        String qualification = estimate && Double.isFinite(value) ? ", estimate" : "";
-        return "q         = " + formatQ(value) + " (raw " + raw + qualification + ")";
+    private static String qField(double value, int raw) {
+        return "q         = " + formatQ(value) + " (raw " + raw + ")";
     }
 
     private String filterFrequencyText(int raw, boolean ordinary) {

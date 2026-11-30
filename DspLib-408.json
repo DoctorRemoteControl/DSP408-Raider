@@ -559,9 +559,9 @@
         0,
         100
       ],
-      "raw_to_gui": "q estimate = max(0.4, 128.0 / pow(1.0596, 100 - raw))",
+      "raw_to_gui": "q = round(2^((raw - 16) / 12), raw <= 20 ? 2 : raw <= 61 ? 1 : 0)",
       "gui_to_raw": "p = log(128.0 / q) / log(1.0596); raw = 100 - trunc(p + (first_fractional_digit(format_10dp(p)) >= 5 ? 1 : 0))",
-      "mapping_model": "selector_inverse_with_display_estimate",
+      "mapping_model": "nominal_q_with_logarithmic_selector_inverse",
       "text_entry_encoding": {
         "entry": "0x0042100C",
         "reference_q": 128.0,
@@ -595,13 +595,14 @@
         }
       },
       "status": "decoded_from_editor_v1_05",
-      "note": "Display values are estimates derived from the selector curve. Retain the raw selector for comparison and readback.",
-      "display_estimate": {
-        "model": "inverse_selector_curve",
-        "numerator": 128.0,
-        "exponent_base": 1.0596,
-        "exponent_origin": 100,
-        "minimum": 0.4
+      "note": "The nominal display formula matches all 101 editor selectors. Text entry uses the separate logarithmic inverse.",
+      "nominal_display": {
+        "model": "rounded_octave_steps",
+        "reference_raw": 16,
+        "reference_q": 1,
+        "steps_per_octave": 12,
+        "two_decimals_through_raw": 20,
+        "one_decimal_through_raw": 61
       }
     },
     "peq_gain": {

@@ -430,7 +430,7 @@ class V0104SnapshotReadbackTest {
         String report = SnapshotAnalysis.decode(new Snapshot(identity, blocks));
 
         assertEquals(16 + 9L * outputs, report.lines().filter(line -> line.contains("| PEQ")).count(), report);
-        assertTrue(report.contains("| Out1 | PEQ6 | 1.2 dB | 1.00 kHz | 0.70 | LP -6dB | bypass | 0x0084 | 0x00AA | 0x0A |"), report);
+        assertTrue(report.contains("| Out1 | PEQ6 | 1.2 dB | 1.00 kHz | 0.71 | LP -6dB | bypass | 0x0084 | 0x00AA | 0x0A |"), report);
         assertTrue(report.contains("| Out1 | PEQ7 | -12.0 dB | 19.7 Hz | 0.40 | Peak | active |"), report);
         assertTrue(report.contains("| InB | bypass | 0x8002 |"), report);
         assertTrue(report.contains("| Out1 | active | 0x%04X |".formatted(1 << (outputs - 1))), report);

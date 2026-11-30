@@ -42,7 +42,7 @@ final class CompactPeqReadback {
                         format(gain, 240, raw -> String.format(Locale.ROOT, "%.1f dB", (raw - 120) / 10.0)),
                         format(frequency, FilterCatalog.FREQUENCY_RAW_MAX,
                                 raw -> FilterCatalog.formatFrequency(filters.v0104FrequencyHz(raw))),
-                        format(q, 100, raw -> String.format(Locale.ROOT, "%.2f", FilterCatalog.estimatePeqQ(raw))),
+                        format(q, 100, raw -> String.format(Locale.ROOT, "%.2f", FilterCatalog.nominalPeqQ(raw))),
                         format(type, 8, raw -> types.path(raw).asText("unknown")),
                         state(mask, band), raw(gain, "0x%04X"), raw(frequency, "0x%04X"),
                         raw(q, "0x%02X"), raw(type, "0x%02X"), raw(mask, "0x%04X")));
