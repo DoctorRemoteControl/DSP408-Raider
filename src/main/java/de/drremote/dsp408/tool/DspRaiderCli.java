@@ -119,7 +119,7 @@ public final class DspRaiderCli {
                 }
                 case "run" -> {
                     new CheckedDspScriptEngine(options.get("stream-host", "127.0.0.1"), options.number("stream-port",19081),
-                            options.get("control-host", "127.0.0.1"), options.number("control-port",19082), options.verbose(),sessions)
+                            options.get("control-host", "127.0.0.1"), options.number("control-port",19082), options.verbose(),sessionFactory(options))
                             .execute(options.path("in"),out);
                     return 0;
                 }
@@ -147,7 +147,7 @@ public final class DspRaiderCli {
                         SnapshotFiles.read(options.path("after")));
                 case "capture" -> text = MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(new PassiveCapture().capture(
                         options.get("stream-host", "127.0.0.1"), options.number("stream-port",19081),
-                        options.number("duration-ms",5000)));
+                        options.number("duration-ms",5000), options.values().get("device-id")));
                 default -> {
                     try (var session = createSession(options)) {
                         var reader = new ReadOnlySnapshotReader();
@@ -195,9 +195,15 @@ public final class DspRaiderCli {
         if (options.usb()) {
             return usbSessions.create(Optional.ofNullable(options.values().get("usb-device")));
         }
-        return sessions.create(options.get("stream-host", "127.0.0.1"), options.number("stream-port", 19081),
-                options.get("control-host", "127.0.0.1"), options.number("control-port", 19082),
-                options.verbose());
+        return sessionFactory(options).create(options.get("stream-host", "127.0.0.1"), options.number("stream-port", 19081),
+                options.get("control-host", "127.0.0.1"), options.number("control-port", 19082), options.verbose());
+    }
+
+    private DspSessionFactory sessionFactory(Options options) {
+        String deviceId = options.values().get("device-id");
+        if (deviceId == null) return sessions;
+        return (streamHost, streamPort, controlHost, controlPort, verbose) ->
+                new ProxyClient(ProxyConfig.of(streamHost, streamPort, controlHost, controlPort, null, verbose), deviceId);
     }
 
     private static void validateUsbApply(String baselineFirmware, ChangeRequest request) {
@@ -250,6 +256,7 @@ public final class DspRaiderCli {
                 Proxy options for connect/identify/dump/run/apply:
                   --stream-host HOST --stream-port PORT     Default: 127.0.0.1:19081
                   --control-host HOST --control-port PORT   Default: 127.0.0.1:19082
+                  --device-id ID                           Verify the named proxy target
                   --verbose
                 Capture uses the stream options only; duration-ms is 1..60000.
                 Dump accepts --end-block 0x1F to explicitly select a range for an unknown device.
@@ -276,15 +283,15 @@ public final class DspRaiderCli {
                 case "usb-decode" -> allowed.addAll(Set.of("in","bus","device","lib","out"));
                 case "connect", "identify", "dump", "apply" -> {
                     allowed.addAll(NETWORK);
-                    allowed.addAll(Set.of("transport", "usb-device"));
+                    allowed.addAll(Set.of("transport", "usb-device", "device-id"));
                     if (command.equals("apply")) allowed.addAll(Set.of("in", "changes", "format"));
                 }
-                case "run" -> { allowed.addAll(NETWORK); allowed.remove("out"); allowed.add("in"); }
+                case "run" -> { allowed.addAll(NETWORK); allowed.remove("out"); allowed.addAll(Set.of("in", "device-id")); }
                 case "decode" -> allowed.addAll(Set.of("in","out","lib"));
                 case "diff" -> allowed.addAll(Set.of("before","after","out"));
                 case "plan" -> allowed.addAll(Set.of("in","changes","format","out"));
                 case "check" -> allowed.addAll(Set.of("in","format","out"));
-                case "capture" -> allowed.addAll(Set.of("stream-host","stream-port","duration-ms","out"));
+                case "capture" -> allowed.addAll(Set.of("stream-host","stream-port","duration-ms","device-id","out"));
             }
             if (command.equals("dump")) allowed.add("end-block");
             boolean verbose = false, help = false;
@@ -305,7 +312,10 @@ public final class DspRaiderCli {
             if (!Set.of("proxy", "usb").contains(result.get("transport", "proxy"))) {
                 throw new IllegalArgumentException("--transport must be proxy or usb");
             }
-            if (result.usb() && Set.of("stream-host", "stream-port", "control-host", "control-port")
+            if (values.containsKey("device-id") && !values.get("device-id").matches("[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")) {
+                throw new IllegalArgumentException("Invalid --device-id");
+            }
+            if (result.usb() && Set.of("stream-host", "stream-port", "control-host", "control-port", "device-id")
                     .stream().anyMatch(values::containsKey)) {
                 throw new IllegalArgumentException("USB transport takes a local device selector");
             }

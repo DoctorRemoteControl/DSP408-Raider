@@ -234,3 +234,18 @@ workflow, local verification script and required protocol source checkout.
 [Live validation](docs/LIVE-VALIDATION.md) records successful checked reads of
 all 32 FIR408 V0113P blocks and an Out8 gain change/restoration with verified
 ACKs, readback and an unchanged final configuration.
+
+## Multiple named proxy targets
+
+Use a separate named proxy instance for each processor. Pass its device ID
+with the matching stream and control ports when using `connect`, `identify`,
+`dump`, `apply` or `run`. This example selects a processor named `monitor`.
+
+```sh
+java -jar target/dsp-raider.jar identify --device-id monitor --stream-port 19181 --control-port 19182
+```
+
+A named connection verifies that the stream and control ports belong to the
+same instance. For passive `capture`, pass the device ID and stream port.
+The capture includes the verified device ID. Direct USB uses the explicit HID
+selector from `usb-devices`.

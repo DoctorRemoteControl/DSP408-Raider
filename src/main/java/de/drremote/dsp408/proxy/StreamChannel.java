@@ -13,7 +13,10 @@ import java.io.InputStreamReader;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -29,6 +32,9 @@ final class StreamChannel implements AutoCloseable {
     private Thread readerThread;
 
     private final AtomicBoolean running = new AtomicBoolean(false);
+    record Target(String deviceId, String instance) { }
+    private CompletableFuture<Target> target;
+
     private record StreamRead(StreamFrameEvent frame, IOException failure) { }
     private final LinkedBlockingQueue<StreamRead> frames = new LinkedBlockingQueue<>();
     private volatile IOException terminalFailure;
@@ -49,8 +55,23 @@ final class StreamChannel implements AutoCloseable {
         terminalFailure = null;
         frames.clear();
         running.set(true);
-        readerThread = Thread.ofVirtual().name("proxy-stream-reader").start(() -> readerLoop(currentGeneration,input));
+        var announcement = new CompletableFuture<Target>();
+        target = announcement;
+        readerThread = Thread.ofVirtual().name("proxy-stream-reader").start(() -> readerLoop(currentGeneration,input,announcement));
         log("Connected to proxy stream " + host + ":" + port);
+    }
+
+    Target requireTarget(String expectedId) throws IOException {
+        try {
+            var announced = target.get(2000, TimeUnit.MILLISECONDS);
+            if (!expectedId.equals(announced.deviceId())) throw new IOException("Proxy stream belongs to a different target.");
+            return announced;
+        } catch (InterruptedException failure) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted while checking the proxy stream target.", failure);
+        } catch (ExecutionException | TimeoutException failure) {
+            throw new IOException("The proxy stream did not confirm its target ID.", failure);
+        }
     }
 
     void clearFrames() {
@@ -137,11 +158,17 @@ final class StreamChannel implements AutoCloseable {
         }
     }
 
-    private void readerLoop(long currentGeneration, BufferedReader input) {
+    private void readerLoop(long currentGeneration, BufferedReader input, CompletableFuture<Target> announcement) {
         IOException failure = new EOFException("Proxy stream disconnected");
         try {
             String line;
             while (running.get() && generation == currentGeneration && (line = input.readLine()) != null) {
+                if ("proxy_target".equals(JsonUtil.jsonString(line, "type"))) {
+                    String id = JsonUtil.jsonString(line, "deviceId");
+                    String instance = JsonUtil.jsonString(line, "targetInstance");
+                    if (id != null && instance != null && !instance.isBlank()) announcement.complete(new Target(id, instance));
+                    continue;
+                }
                 StreamFrameEvent ev = parseFrameEvent(line);
                 if (ev != null && generation == currentGeneration) {
                     frames.offer(new StreamRead(ev,null));
@@ -153,6 +180,7 @@ final class StreamChannel implements AutoCloseable {
                 log("Stream reader stopped: " + abbreviate(e.getMessage(), 160));
             }
         } finally {
+            announcement.completeExceptionally(failure);
             if (generation == currentGeneration) {
                 terminalFailure = failure;
                 running.set(false);

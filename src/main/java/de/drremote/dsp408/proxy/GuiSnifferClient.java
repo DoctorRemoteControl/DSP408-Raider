@@ -31,6 +31,11 @@ public final class GuiSnifferClient implements AutoCloseable {
         connected = true;
     }
 
+    public void requireTarget(String expectedDeviceId) throws IOException {
+        requireConnected();
+        streamChannel.requireTarget(expectedDeviceId);
+    }
+
     public void beginCapture() {
         requireConnected();
         streamChannel.clearFrames();

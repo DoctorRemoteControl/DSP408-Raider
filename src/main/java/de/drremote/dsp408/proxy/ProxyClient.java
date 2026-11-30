@@ -7,6 +7,7 @@ import de.drremote.dsp408.model.ProxyStatus;
 import de.drremote.dsp408.model.SniffedFrame;
 import de.drremote.dsp408.model.StreamFrameEvent;
 import de.drremote.dsp408.util.WaitUtil;
+import de.drremote.dsp408.util.JsonUtil;
 import de.drremote.dsp408.session.DspSession;
 
 import java.io.IOException;
@@ -18,11 +19,17 @@ public final class ProxyClient implements DspSession {
     private final ProxyConfig config;
     private final StreamChannel streamChannel;
     private final ControlChannel controlChannel;
+    private final String expectedDeviceId;
 
     private boolean connected;
 
     public ProxyClient(ProxyConfig config) {
+        this(config, null);
+    }
+
+    public ProxyClient(ProxyConfig config, String expectedDeviceId) {
         this.config = config;
+        this.expectedDeviceId = expectedDeviceId;
         this.streamChannel = new StreamChannel(config.streamHost(), config.streamPort(), config.verbose());
         this.controlChannel = new ControlChannel(config.controlHost(), config.controlPort(), config.verbose());
     }
@@ -35,6 +42,14 @@ public final class ProxyClient implements DspSession {
         try {
             streamChannel.connect(ProxyConstants.STREAM_CONNECT_TIMEOUT_MS);
             controlChannel.connect();
+            if (expectedDeviceId != null) {
+                var target = streamChannel.requireTarget(expectedDeviceId);
+                String controlStatus = controlChannel.status().rawResponse();
+                if (!target.deviceId().equals(JsonUtil.jsonString(controlStatus, "deviceId")) ||
+                        !target.instance().equals(JsonUtil.jsonString(controlStatus, "targetInstance"))) {
+                    throw new IOException("Proxy control and stream do not belong to the same target.");
+                }
+            }
             connected = true;
         } catch (IOException | RuntimeException failure) {
             try { close(); }

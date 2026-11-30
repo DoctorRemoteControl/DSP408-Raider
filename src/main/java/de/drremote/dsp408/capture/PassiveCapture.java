@@ -12,6 +12,10 @@ import java.util.concurrent.TimeUnit;
 /** Passive observer with an absolute deadline, including periods with no traffic. */
 public final class PassiveCapture {
     public ObjectNode capture(String host, int port, long durationMs) throws Exception {
+        return capture(host, port, durationMs, null);
+    }
+
+    public ObjectNode capture(String host, int port, long durationMs, String deviceId) throws Exception {
         if (durationMs < 1 || durationMs > 60_000) throw new IllegalArgumentException("duration-ms must be in 1..60000");
         var mapper = new ObjectMapper();
         ObjectNode result = mapper.createObjectNode();
@@ -19,6 +23,10 @@ public final class PassiveCapture {
         var frames = result.putArray("frames");
         try (var sniffer = new GuiSnifferClient(host, port, false)) {
             sniffer.connect(2000);
+            if (deviceId != null) {
+                sniffer.requireTarget(deviceId);
+                result.put("device_id", deviceId);
+            }
             long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(durationMs);
             while (true) {
                 long remaining = deadline - System.nanoTime();
