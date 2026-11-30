@@ -1,5 +1,6 @@
 package de.drremote.dsp408.proxy;
 
+import de.drremote.dsp408.model.DspUnitAddress;
 import de.drremote.dsp408.model.Frame;
 import de.drremote.dsp408.model.StreamFrameEvent;
 import de.drremote.dsp408.util.HexUtil;
@@ -62,6 +63,7 @@ final class StreamChannel implements AutoCloseable {
         String sentPreview = HexUtil.toHexPreview(sentPayload, LOG_HEX_MAX_BYTES);
         boolean blockRead = expectedCommand != null && expectedCommand == 0x24
                 && sentPayload.length == 5 && sentPayload[3] == 0x27;
+        int target = DspUnitAddress.from(sentPayload, false);
         boolean matchingOutboundSeen = false;
         long deadline = System.currentTimeMillis() + timeoutMs;
 
@@ -93,7 +95,9 @@ final class StreamChannel implements AutoCloseable {
 
             Frame frame = ev.toFrame();
             if (expectedCommand == null || frame.command() == expectedCommand) {
-                if (blockRead && !matchesBlockReply(sentPayload, frame.payload())) {
+                byte[] reply = frame.payload();
+                if (target >= 0 && DspUnitAddress.from(reply, true) != target) continue;
+                if (blockRead && !matchesBlockReply(sentPayload, reply)) {
                     continue;
                 }
                 return frame;

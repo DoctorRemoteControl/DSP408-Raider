@@ -1,5 +1,6 @@
 package de.drremote.dsp408.snapshot;
 
+import de.drremote.dsp408.model.DspUnitAddress;
 import de.drremote.dsp408.model.ProxyResponse;
 import de.drremote.dsp408.model.DeviceIdentity;
 import de.drremote.dsp408.protocol.DspFrameCodec;
@@ -63,6 +64,8 @@ public final class SnapshotFrames {
             if (!Arrays.equals(payload, response.payload())) throw new IOException("Payload differs from wire frame");
             if (payload.length < 4 || payload.length != 3 + (payload[2] & 0xff))
                 throw new IOException("Invalid DSP payload length");
+            if (command != null && DspUnitAddress.from(payload, true) < 0)
+                throw new IOException("Invalid individual DSP reply address");
             if (command != null && !Objects.equals(command, DspPayloads.command(payload)))
                 throw new IOException("Unexpected DSP response command");
             if (block != null && !Objects.equals(block, DspPayloads.readBlockIndex(payload)))

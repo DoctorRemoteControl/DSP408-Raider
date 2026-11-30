@@ -21,6 +21,18 @@ class ChannelWriteDecodeTest {
         return new WriteDecodeService(lib).decode(new SniffedFrame("PC_TO_DSP",DspFrameCodec.encode(payload),payload,null,payload.length,true));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"DspLib-408.json", "DspLib-408-fir.json"})
+    void distinguishesIndividualDeviceRequestsFromOtherHeaders(String library) throws Exception {
+        var decoder = new WriteDecodeService(DspLibLookup.load(Path.of(library)));
+        for (int[] pair : new int[][]{{0,1},{0,2},{0,254},{0,0},{0,255},{1,0},{2,254}}) {
+            byte[] payload = {(byte) pair[0], (byte) pair[1], 3, 0x35, 0, 1};
+            var frame = new SniffedFrame("PC_TO_DSP", DspFrameCodec.encode(payload), payload, null, payload.length, true);
+            assertEquals(pair[0] == 0 && pair[1] >= 1 && pair[1] <= 254, decoder.decode(frame).matched(),
+                    frame::payloadHex);
+        }
+    }
+
     @Test void sharedBuilderAndPassiveDecoderAgreeOnKnownValues() throws Exception {
         var gain=decode(ParameterKind.GAIN.writePayload(4,-6));
         var delay=decode(ParameterKind.DELAY.writePayload(11,20));

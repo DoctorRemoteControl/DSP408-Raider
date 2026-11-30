@@ -132,6 +132,21 @@ class SnapshotFilesTest {
         assertThrows(IOException.class, () -> SnapshotFiles.read(save("duplicate.json", data)));
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {0, 254, 255})
+    void checksTheUnitEvenIfEveryStoredFrameHasTheSameAddress(int id) throws Exception {
+        ObjectNode data = reference();
+        for (var frames : java.util.List.of(data.path("handshake"), data.path("blocks"))) {
+            for (var node : frames) {
+                byte[] payload = Hex.parse(node.path("payload_hex").asText());
+                payload[0] = (byte) id;
+                updateFrame((ObjectNode) node, payload);
+            }
+        }
+        if (id == 254) assertNotNull(SnapshotFiles.read(data));
+        else assertThrows(IOException.class, () -> SnapshotFiles.read(data));
+    }
+
     @Test void rejectsABlockAddressedFromADifferentUnit() throws Exception {
         ObjectNode data = reference();
         ObjectNode block = (ObjectNode) data.path("blocks").get(0);

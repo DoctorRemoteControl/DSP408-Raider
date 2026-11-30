@@ -525,6 +525,18 @@ class CaptureMeterReportTest {
                 .map(line -> line.substring(line.indexOf("compressor_raw="))).toList();
     }
 
+    @Test void reservedOrReversedHeadersCannotEstablishMiniFirmware() throws IOException {
+        for (int id : new int[]{0, 255, 254}) {
+            identity(id, "4x4MINI V010");
+            request(id, 0x20, 2);
+        }
+        byte[] reversed = Hex.parse("00 02 0D 13 34 78 34 4D 49 4E 49 20 56 30 31 30");
+        add("DSP_TO_PC", reversed);
+        add("PC_TO_DSP", Hex.parse("02 00 02 20 03"));
+        assertEquals(List.of("  Mini preset recall request: U02"),
+                decode().lines().filter(line -> line.contains("Mini preset recall request")).toList());
+    }
+
     private void identity(int unit, String version) {
         byte[] name = version.getBytes(StandardCharsets.US_ASCII);
         byte[] payload = new byte[4 + name.length];

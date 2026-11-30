@@ -1,5 +1,6 @@
 package de.drremote.dsp408.capture;
 
+import de.drremote.dsp408.model.DspUnitAddress;
 import de.drremote.dsp408.dump.DumpByteReaders;
 
 import java.nio.charset.StandardCharsets;
@@ -44,11 +45,11 @@ public final class CaptureMeterReport {
     public boolean suppressLibraryPresetRequest(byte[] request) {
         int command = request[3] & 0xFF;
         return (command == 0x20 || command == 0x21 || command == 0x26)
-                && lastObservedMiniAddresses.contains(word(request, 0, 1));
+                && lastObservedMiniAddresses.contains(DspUnitAddress.from(request, false));
     }
 
     int compactOutputsForRequest(byte[] payload) {
-        Unit unit = units.get(word(payload, 0, 1));
+        Unit unit = units.get(DspUnitAddress.from(payload, false));
         if (unit != null && (unit.profile == Profile.DSP204 || unit.profile == Profile.DSP206)) {
             return unit.profile.outputs;
         }
@@ -58,7 +59,8 @@ public final class CaptureMeterReport {
     /** Accepts the payload of a complete, checksum-valid DSP frame. */
     public void observe(boolean reply, byte[] payload, boolean contextUsable, StringBuilder report) {
         int command = payload[3] & 0xFF;
-        int address = reply ? word(payload, 1, 0) : word(payload, 0, 1);
+        int address = DspUnitAddress.from(payload, reply);
+        if (address < 0) return;
         if (reply && command == 0x13) {
             String name = new String(payload, 4, payload.length - 4, StandardCharsets.US_ASCII).stripTrailing();
             Profile profile = Profile.forIdentity(name);

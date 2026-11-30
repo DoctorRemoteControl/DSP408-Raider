@@ -28,6 +28,22 @@ class ProxyClientLifecycleTest {
         }
     }
 
+    @Test void foreignIdentityCannotCompleteTheHandshakeForAnotherUnit() throws Exception {
+        var localhost = InetAddress.getLoopbackAddress();
+        byte[] request = {0, (byte) 254, 1, 0x13};
+        byte[] expected = {(byte) 254, 0, 2, 0x13, 'B'};
+        try (var server = new ServerSocket(0, 1, localhost);
+             var stream = new StreamChannel(localhost.getHostAddress(), server.getLocalPort(), false)) {
+            stream.connect(1_000);
+            try (var socket = server.accept()) {
+                String events = event("PC_TO_DSP", request) + event("DSP_TO_PC", new byte[]{1, 0, 2, 0x13, 'A'})
+                        + event("DSP_TO_PC", expected);
+                socket.getOutputStream().write(events.getBytes(StandardCharsets.UTF_8));
+                assertArrayEquals(expected, stream.waitForResponse(request, 0x13, 1_000, false).payload());
+            }
+        }
+    }
+
     private static String event(String direction, byte[] payload) {
         return "{\"type\":\"frame\",\"direction\":\"%s\",\"validFrame\":true,\"frameHex\":\"%s\",\"payloadHex\":\"%s\"}\n"
                 .formatted(direction, Hex.bytes(DspFrameCodec.encode(payload)), Hex.bytes(payload));

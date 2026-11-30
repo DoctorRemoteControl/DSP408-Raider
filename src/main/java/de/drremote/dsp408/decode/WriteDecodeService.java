@@ -1,5 +1,6 @@
 package de.drremote.dsp408.decode;
 
+import de.drremote.dsp408.model.DspUnitAddress;
 import de.drremote.dsp408.dump.DumpByteReaders;
 import de.drremote.dsp408.model.SniffedFrame;
 import de.drremote.dsp408.parameters.CompactDynamics;
@@ -44,6 +45,10 @@ public final class WriteDecodeService {
         Integer command = frame.command();
         if (command == null) {
             return unknown("null", "no command");
+        }
+
+        if (DspUnitAddress.from(payload, false) < 0 || !frame.checksumOk()) {
+            return unknown(frame.commandHex(), "invalid editor request; payload=" + frame.payloadHex());
         }
 
         ParameterKind scalar=switch(command) {
