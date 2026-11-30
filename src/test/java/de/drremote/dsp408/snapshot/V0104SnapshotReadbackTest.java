@@ -464,7 +464,7 @@ class V0104SnapshotReadbackTest {
 
         assertTrue(report.contains("| Out1 | InA + InB | 0x0003 | 0x06+0x04/2 | -20.0 dB (raw 80) | invalid (raw 281) |"), report);
         assertTrue(report.contains("| Out2 | unknown | -- | 0x08+0x04/2 | unknown | unknown |"), report);
-        assertTrue(report.contains("| Out%d | InB | 0x8002 | 0x%02X+0x04/2 | -60.0 dB (raw 0) | 0.0 dB (raw 280) |"
+        assertTrue(report.contains("| Out%d | unknown | 0x8002 | 0x%02X+0x04/2 | -60.0 dB (raw 0) | 0.0 dB (raw 280) |"
                 .formatted(outputs, lastOutputBlock)), report);
         assertFalse(report.contains("InC gain"), report);
     }

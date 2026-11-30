@@ -2,6 +2,7 @@ package de.drremote.dsp408.fir;
 
 import de.drremote.dsp408.parameters.BlockData;
 import de.drremote.dsp408.parameters.Fir408FilterScale;
+import de.drremote.dsp408.parameters.MatrixGain;
 import de.drremote.dsp408.parameters.ParameterKind;
 import de.drremote.dsp408.parameters.ParameterProfile;
 import de.drremote.dsp408.parameters.ParameterProfiles;
@@ -50,9 +51,13 @@ public final class Fir408Memory {
             out.add(new PingSpec(outputs[i] + "-gain-current", payload(0x00, 0x01, 0x04, 0x34, ch, lo(u16(memory, base + 100)), hi(u16(memory, base + 100)))));
             out.add(new PingSpec(outputs[i] + "-phase-current", payload(0x00, 0x01, 0x03, 0x36, ch, u8(memory, base + 102))));
             out.add(new PingSpec(outputs[i] + "-delay-current", payload(0x00, 0x01, 0x04, 0x38, ch, lo(u16(memory, base + 104)), hi(u16(memory, base + 104)))));
-            out.add(new PingSpec(outputs[i] + "-matrix-route-current", payload(0x00, 0x01, 0x03, 0x3A, ch, u8(memory, base + 8))));
+            int route = u16(memory, base + 8);
+            if (route <= 0x0f) {
+                out.add(new PingSpec(outputs[i] + "-matrix-route-current", payload(0x00, 0x01, 0x03, 0x3A, ch, route)));
+            }
             for (int input = 0; input < 4; input++) {
                 int raw = u16(memory, base + 10 + (input * 2));
+                if (!MatrixGain.validRaw(raw)) continue;
                 out.add(new PingSpec(outputs[i] + "-matrix-gain-in" + (input + 1) + "-current",
                         payload(0x00, 0x01, 0x05, 0x41, ch, input, lo(raw), hi(raw))));
             }
@@ -105,12 +110,14 @@ public final class Fir408Memory {
         lines.add("| --- | --- | ---: | ---: | ---: | --- | --- | --- | --- |");
         for (int i = 0; i < 8; i++) {
             int base = outputBase(i);
+            int route = u16(memory, base + 8);
+            String routeDisplay = route <= 0x0f ? "0x%02X".formatted(route) : "unknown(raw=0x%04X)".formatted(route);
             lines.add("| Out" + (i + 1)
                     + " | " + ascii(memory, base, 8)
                     + " | " + parameter(data,i+4,ParameterKind.GAIN)
                     + " | " + u16(memory, base + 102)
                     + " | " + parameter(data,i+4,ParameterKind.DELAY)
-                    + " | route=0x" + String.format("%02X", u8(memory, base + 8))
+                    + " | route=" + routeDisplay
                     + " " + matrixGainSummary(memory, base)
                     + " | " + firSummary(memory, base)
                     + " | " + peqSummary(memory, base + 36)
@@ -142,7 +149,8 @@ public final class Fir408Memory {
         List<String> gains = new ArrayList<>();
         for (int input = 0; input < inputs.length; input++) {
             int raw = u16(memory, outputBase + 10 + (input * 2));
-            gains.add(inputs[input] + "=" + formatDb(gainDb(raw)) + "(raw=" + raw + ")");
+            String value = MatrixGain.validRaw(raw) ? formatDb(MatrixGain.rawToDb(raw)) : "unknown";
+            gains.add(inputs[input] + "=" + value + "(raw=" + raw + ")");
         }
         return "gains=" + String.join(" ", gains);
     }
@@ -264,11 +272,6 @@ public final class Fir408Memory {
             }
         }
         return sb.toString();
-    }
-
-    private static double gainDb(int raw) {
-        try { return ParameterKind.GAIN.rawToValue(raw); }
-        catch(IllegalArgumentException invalid) { return Double.NaN; }
     }
 
     private static double peqGainDb(int raw) {

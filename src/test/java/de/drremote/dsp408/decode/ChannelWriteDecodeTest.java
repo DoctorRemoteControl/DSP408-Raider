@@ -121,6 +121,8 @@ class ChannelWriteDecodeTest {
     @Test void matrixConversionSharesStrictGainCodecAndInvalidCaptureStaysUnknown() throws Exception {
         var lib=DspLibLookup.load(Path.of("DspLib-408-fir.json"));
         assertEquals(-6,lib.gainDb(220));assertEquals(-6,lib.matrixCrosspointGainDb(220));
+        assertEquals(12, lib.gainDb(400));
+        assertThrows(IllegalArgumentException.class, () -> lib.matrixCrosspointGainDb(281));
         assertThrows(IllegalArgumentException.class,()->lib.gainDb(401));
         assertFalse(decode(new byte[]{0,1,5,0x41,4,0,(byte)255,(byte)255}).matched());
     }

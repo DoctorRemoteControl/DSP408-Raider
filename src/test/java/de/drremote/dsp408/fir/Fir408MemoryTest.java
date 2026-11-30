@@ -53,6 +53,44 @@ class Fir408MemoryTest {
         assertTrue(ind.endsWith("| ON |"),ind);assertTrue(out8.endsWith("| ON |"),out8);
     }
 
+    @Test void reportsRoutesAndEachCrosspointAroundInvalidMatrixGains() {
+        byte[] memory = new byte[1556];
+        memory[576] = 9; // Out1 routes InA and InD.
+        memory[578] = 80;
+        memory[580] = 25;
+        memory[581] = 1; // Out1/InB raw 281
+        memory[582] = (byte) 255;
+        memory[583] = (byte) 255;
+        memory[584] = 24;
+        memory[585] = 1;
+        String report = Fir408Memory.decode(memory);
+        assertTrue(report.contains("route=0x09 gains=InA=-20.0dB(raw=80) InB=unknown(raw=281) "
+                + "InC=unknown(raw=65535) InD=+0.0dB(raw=280)"), report);
+        assertTrue(report.contains("| Out8 |"), report);
+    }
+
+    @Test void invalidFirRouteWordPreservesGainsAndCannotBecomeARoutePing() {
+        byte[] memory = new byte[1556];
+        memory[576] = 1;
+        memory[577] = 1;
+        String report = Fir408Memory.decode(memory);
+        assertTrue(report.contains("route=unknown(raw=0x0101) gains=InA=-60.0dB(raw=0)"), report);
+        var pings = Fir408Memory.sameValuePings(memory).stream().map(Fir408Memory.PingSpec::name).toList();
+        assertFalse(pings.contains("Out1-matrix-route-current"));
+        assertTrue(pings.contains("Out2-matrix-route-current"));
+    }
+
+    @Test void sameValuePingsExcludeOnlyOutOfRangeMatrixGains() {
+        byte[] memory = new byte[1556];
+        memory[580] = 25;
+        memory[581] = 1;
+        var pings = Fir408Memory.sameValuePings(memory).stream()
+                .map(Fir408Memory.PingSpec::name).toList();
+        assertFalse(pings.contains("Out1-matrix-gain-in2-current"));
+        assertTrue(pings.contains("Out1-matrix-gain-in3-current"));
+        assertTrue(pings.contains("Out1-matrix-route-current"));
+    }
+
     @Test void sameValuePeqPingsKeepTheCapturedSelectorsExactly() {
         byte[] memory = new byte[1556];
         memory[16 + 64 + 4] = 21;

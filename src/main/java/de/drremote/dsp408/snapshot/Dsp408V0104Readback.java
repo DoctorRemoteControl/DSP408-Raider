@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import de.drremote.dsp408.model.DeviceIdentity;
 import de.drremote.dsp408.parameters.BlockData;
 import de.drremote.dsp408.parameters.FilterCatalog;
+import de.drremote.dsp408.parameters.MatrixGain;
 import de.drremote.dsp408.parameters.ParameterKind;
 import de.drremote.dsp408.parameters.ParameterProfiles;
 import de.drremote.dsp408.parameters.ReadLocation;
@@ -22,7 +23,6 @@ import static de.drremote.dsp408.snapshot.ChannelLinkReadback.channelNamesInMask
 final class Dsp408V0104Readback {
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final int BLOCK_RESPONSE_HEADER_BYTES = 5;
-    private static final int MATRIX_GAIN_RAW_MAX = 280;
     private static final String BUNDLED_CATALOG = "/dsp/DspLib-408.json";
     private static final String UNKNOWN = "unknown";
 
@@ -210,7 +210,8 @@ final class Dsp408V0104Readback {
             int block = 6 + 2 * output;
             var location = new ReadLocation(block, 4, 2, 0);
             Field route = new Field(location, location.raw(data));
-            String inputs = route.raw().isPresent() ? channelNamesInMask(0, 2, route.raw().getAsInt()) : UNKNOWN;
+            int mask = route.raw().orElse(-1);
+            String inputs = mask >= 0 && mask <= 3 ? channelNamesInMask(0, 2, mask) : UNKNOWN;
             var inA = new ReadLocation(block, 6, 2, 0).raw(data);
             var inB = new ReadLocation(block, 8, 2, 0).raw(data);
             report.append("| %s | %s | %s | %s | %s | %s |\n".formatted(
@@ -276,8 +277,7 @@ final class Dsp408V0104Readback {
             return UNKNOWN;
         }
         int raw = word.getAsInt();
-        String value = raw > MATRIX_GAIN_RAW_MAX
-                ? "invalid" : ParameterKind.GAIN.format(ParameterKind.GAIN.rawToValue(raw));
+        String value = MatrixGain.validRaw(raw) ? ParameterKind.GAIN.format(MatrixGain.rawToDb(raw)) : "invalid";
         return "%s (raw %d)".formatted(value, raw);
     }
 

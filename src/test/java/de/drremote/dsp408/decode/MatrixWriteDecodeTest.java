@@ -74,23 +74,28 @@ class MatrixWriteDecodeTest {
     }
 
     @Test
-    void fir408RetainsItsHistoricalMatrixDecode() throws Exception {
+    void fir408MatchesValidMatrixGainsOnly() throws Exception {
         var lib = DspLibLookup.load(Path.of("DspLib-408-fir.json"));
-        assertHistoricalMatrixDecode(new WriteDecodeService(lib));
+        var decoder = new WriteDecodeService(lib);
+        assertMatrixDecode(decoder);
+        assertFalse(decoder.decode(capture("00 01 03 3A 04 11", false)).matched());
     }
 
     @Test
-    void unknownProtocolRetainsItsHistoricalMatrixDecode() throws Exception {
+    void unknownProtocolDoesNotInventPositiveMatrixGains() throws Exception {
         var lib = DspLibLookup.load("{}".getBytes(StandardCharsets.UTF_8));
-        assertHistoricalMatrixDecode(new WriteDecodeService(lib));
+        assertMatrixDecode(new WriteDecodeService(lib));
     }
 
-    private static void assertHistoricalMatrixDecode(WriteDecodeService decoder) {
+    private static void assertMatrixDecode(WriteDecodeService decoder) {
         var route = decoder.decode(capture("00 01 04 3A 04 01 00", false));
         assertTrue(route.matched(), route::format);
-        var gain = decoder.decode(capture("00 01 05 41 04 00 2C 01", false));
+        var gain = decoder.decode(capture("00 01 05 41 04 00 18 01", false));
         assertTrue(gain.matched(), gain::format);
-        assertTrue(gain.format().contains("2.0 dB (raw 300)"), gain::format);
+        assertTrue(gain.format().contains("0.0 dB (raw 280)"), gain::format);
+        var invalid = decoder.decode(capture("00 01 05 41 04 00 19 01", false));
+        assertFalse(invalid.matched(), invalid::format);
+        assertTrue(invalid.format().contains("raw=281"), invalid::format);
     }
 
     private static WriteDecodeService v0104() throws Exception {

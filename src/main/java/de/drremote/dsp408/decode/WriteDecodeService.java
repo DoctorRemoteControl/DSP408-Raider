@@ -4,6 +4,7 @@ import de.drremote.dsp408.dump.DumpByteReaders;
 import de.drremote.dsp408.model.SniffedFrame;
 import de.drremote.dsp408.parameters.CompactDynamics;
 import de.drremote.dsp408.parameters.FilterCatalog;
+import de.drremote.dsp408.parameters.MatrixGain;
 import de.drremote.dsp408.parameters.ParameterKind;
 import de.drremote.dsp408.parameters.TestToneCatalog;
 
@@ -20,7 +21,6 @@ public final class WriteDecodeService {
     private static final double PEQ_Q_MIN = 0.40;
     private static final double PEQ_Q_MAX = 128.0;
     private static final int PEQ_Q_RAW_MAX = 100;
-    private static final int V0104_MATRIX_GAIN_RAW_MAX = 280;
 
     private final DspLibLookup lib;
 
@@ -490,8 +490,8 @@ public final class WriteDecodeService {
         requireLen(payload, 6, "matrix routing");
         int output = u8(payload, 4);
         int mask = u8(payload, 5);
-        if (ordinary && (!validMatrixOutput(output, compactOutputs) || mask > (compact ? 3 : 15))) {
-            return unknown(commandHex, "invalid V0104 matrix routing output=" + output
+        if (mask > (compact ? 3 : 15) || (ordinary && !validMatrixOutput(output, compactOutputs))) {
+            return unknown(commandHex, "invalid matrix routing output=" + output
                     + " mask=0x%02X; payload=".formatted(mask) + frame.payloadHex());
         }
         String inputs = lib.inputNamesFromMask(mask);
@@ -702,13 +702,10 @@ public final class WriteDecodeService {
         int output = u8(payload, 4);
         int input = u8(payload, 5);
         int raw = u16le(payload, 6);
-        if (ordinary && (!validMatrixOutput(output, compactOutputs) || input >= (compact ? 2 : 4)
-                || raw > V0104_MATRIX_GAIN_RAW_MAX)) {
-            return unknown(commandHex, "invalid V0104 matrix gain output=" + output + " input=" + input
+        if (!MatrixGain.validRaw(raw) || (ordinary && (!validMatrixOutput(output, compactOutputs)
+                || input >= (compact ? 2 : 4)))) {
+            return unknown(commandHex, "invalid matrix gain output=" + output + " input=" + input
                     + " raw=" + raw + "; payload=" + frame.payloadHex());
-        }
-        if (raw > ParameterKind.GAIN.rawMaximum()) {
-            return unknown(commandHex, "invalid matrix Gain raw=" + raw);
         }
         double db = lib.matrixCrosspointGainDb(raw);
         String name = lib.outputName(compact ? output + 2 : output);

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import de.drremote.dsp408.parameters.FilterCatalog;
 import de.drremote.dsp408.parameters.Fir408FilterScale;
+import de.drremote.dsp408.parameters.MatrixGain;
 import de.drremote.dsp408.parameters.ParameterKind;
 import de.drremote.dsp408.parameters.TestToneCatalog;
 
@@ -135,7 +136,7 @@ public final class DspLibLookup {
     }
 
     public double matrixCrosspointGainDb(int raw) {
-        return gainDb(raw);
+        return MatrixGain.rawToDb(raw);
     }
 
     public String testToneSource(int index) {
