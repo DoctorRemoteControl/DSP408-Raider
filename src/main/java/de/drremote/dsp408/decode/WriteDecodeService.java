@@ -47,8 +47,17 @@ public final class WriteDecodeService {
             return unknown("null", "no command");
         }
 
-        if (DspUnitAddress.from(payload, false) < 0 || !frame.checksumOk()) {
+        if (DspUnitAddress.from(payload, false) < 0 || !frame.checksumOk()
+                || u8(payload, 2) != payload.length - 3 || u8(payload, 3) != command) {
             return unknown(frame.commandHex(), "invalid editor request; payload=" + frame.payloadHex());
+        }
+
+        boolean firCommand = switch (command) {
+            case 0x4B, 0x4C, 0x4E, 0x4F, 0x5B -> true;
+            default -> false;
+        };
+        if (firCommand && (lib.fir408Filters() == null || compactOutputs > 0)) {
+            return unknown(frame.commandHex(), "command requires the FIR408 field library");
         }
 
         ParameterKind scalar=switch(command) {
@@ -250,11 +259,9 @@ public final class WriteDecodeService {
 
     private WriteDecodeResult decodeRecallPreset(byte[] payload, SniffedFrame frame) {
         String commandHex = frame.commandHex();
-        if (isDsp408V0104() && (!validRequest(frame, payload, 5) || !lib.hasPresetSlot(u8(payload, 4)))) {
-            return unknown(commandHex, "invalid V0104 preset recall request; payload=" + frame.payloadHex());
-        }
-        requireLen(payload, 5, "recall preset");
+        if (payload.length != 5) return unknown(commandHex, "invalid recall preset length");
         int slot = u8(payload, 4);
+        if (!lib.hasPresetSlot(slot)) return unknown(commandHex, "invalid preset recall selector=" + slot);
 
         return match(commandHex, "$.parameters.preset_management.write.load",
                 "Recall preset",
@@ -266,24 +273,11 @@ public final class WriteDecodeService {
 
     private WriteDecodeResult decodeStorePresetSlot(byte[] payload, SniffedFrame frame) {
         String commandHex = frame.commandHex();
-        boolean ordinary = isDsp408V0104();
-        if (ordinary && !validRequest(frame, payload, 5)) {
-            return unknown(commandHex, "invalid V0104 preset store request; payload=" + frame.payloadHex());
-        }
-        requireLen(payload, 5, "store preset slot");
+        if (payload.length != 5) return unknown(commandHex, "invalid store preset slot length");
         int slot = u8(payload, 4);
+        if (slot == 0 || !lib.hasPresetSlot(slot)) return unknown(commandHex, "invalid preset store selector=" + slot);
         String path = "$.parameters.preset_management.write.store_slot";
-        String name;
-        if (ordinary) {
-            var descriptor = lib.root().at(pointerOf(path));
-            var range = descriptor.path("editor_ui_range");
-            if (slot < range.path(0).asInt(1) || slot > range.path(1).asInt(20)) {
-                return unknown(commandHex, "invalid preset store selector=" + slot);
-            }
-            name = userPresetName(slot, descriptor.path("user_slot_index_base").asInt(1));
-        } else {
-            name = lib.presetSlot(slot);
-        }
+        String name = lib.presetSlot(slot);
         return match(commandHex, path, "Store preset slot",
                 List.of("slot     = " + name, "slot_raw = 0x%02X".formatted(slot)));
     }
@@ -293,7 +287,7 @@ public final class WriteDecodeService {
         if (isDsp408V0104() && !validRequest(frame, payload, 18)) {
             return unknown(commandHex, "invalid V0104 preset name write; payload=" + frame.payloadHex());
         }
-        requireLen(payload, 18, "store preset name");
+        if (payload.length != 18) return unknown(commandHex, "invalid store preset name length");
         String name = asciiZeroTrim(payload, 4, 14).stripTrailing();
 
         return match(commandHex, "$.parameters.preset_management.write.store_name",
@@ -304,13 +298,17 @@ public final class WriteDecodeService {
     }
 
     private WriteDecodeResult decodeFirGenerator(byte[] payload, String commandHex) {
-        requireLen(payload, 13, "FIR generator");
+        if (payload.length != 13) return unknown(commandHex, "invalid FIR generator length");
         int channel = u8(payload, 4);
         int typeRaw = u8(payload, 5);
         int windowRaw = u8(payload, 6);
         int highPassRaw = u16le(payload, 7);
         int lowPassRaw = u16le(payload, 9);
         int tapsRaw = u16le(payload, 11);
+        if (channel < 4 || channel > 11 || typeRaw > 4 || windowRaw > 10
+                || highPassRaw > 300 || lowPassRaw > 300 || tapsRaw > 24) {
+            return unknown(commandHex, "FIR generator field outside editor range");
+        }
         int taps = 256 + (tapsRaw * 32);
 
         return match(commandHex, "$.parameters.fir_generator.write",
@@ -326,12 +324,16 @@ public final class WriteDecodeService {
     }
 
     private WriteDecodeResult decodeExternalFirChunk(byte[] payload, String commandHex) {
-        requireLen(payload, 8, "External FIR chunk");
+        if (payload.length < 8) return unknown(commandHex, "invalid External FIR chunk length");
         int selector = u8(payload, 4);
         int chunkIndex = u8(payload, 5);
         int tapCount = u16le(payload, 6);
-        int dataBytes = Math.max(0, payload.length - 8);
-        String firstFloat = dataBytes >= 4 ? formatFloat(f32be(payload, 8)) : "n/a";
+        int dataBytes = payload.length - 8;
+        int remaining = tapCount - chunkIndex * 12;
+        if (selector > 11 || tapCount > 1024 || remaining <= 0 || dataBytes != 4 * Math.min(12, remaining)) {
+            return unknown(commandHex, "invalid FIR coefficient selector, total or fragment");
+        }
+        String firstFloat = formatFloat(f32be(payload, 8));
 
         return match(commandHex, "$.parameters.external_fir_upload.write",
                 "External FIR chunk",
@@ -350,9 +352,6 @@ public final class WriteDecodeService {
         if (!frame.checksumOk() || payload.length != 6 || u8(payload, 2) != 3) {
             return unknown(commandHex, "invalid FIR input bypass frame");
         }
-        if (!"FIR408 V0113P".equals(lib.root().at("/device/protocol_version_observed").asText())) {
-            return unknown(commandHex, "FIR input bypass layout is verified for FIR408 V0113P");
-        }
         int selector = u8(payload, 4);
         int value = u8(payload, 5);
         String path = "$.parameters.external_fir_upload.input_state.write";
@@ -365,10 +364,10 @@ public final class WriteDecodeService {
     }
 
     private WriteDecodeResult decodeExternalFirName(byte[] payload, String commandHex) {
-        requireLen(payload, 5, "External FIR name");
+        if (payload.length != 13) return unknown(commandHex, "invalid External FIR name length");
         int selector = u8(payload, 4);
-        int len = Math.min(8, Math.max(0, payload.length - 5));
-        String name = asciiZeroTrim(payload, 5, len);
+        if (selector > 11) return unknown(commandHex, "invalid FIR name selector");
+        String name = asciiZeroTrim(payload, 5, 8);
 
         return match(commandHex, "$.parameters.external_fir_upload.write",
                 "External FIR name",
@@ -379,14 +378,11 @@ public final class WriteDecodeService {
     }
 
     private WriteDecodeResult decodeFirProcessingMode(byte[] payload, String commandHex) {
-        requireLen(payload, 6, "FIR processing mode");
+        if (payload.length != 6) return unknown(commandHex, "invalid FIR processing mode length");
         int channel = u8(payload, 4);
         int mode = u8(payload, 5);
-        String modeName = switch (mode) {
-            case 0 -> "IIR";
-            case 1 -> "FIR";
-            default -> "unknown";
-        };
+        if (channel < 4 || channel > 11 || mode > 1) return unknown(commandHex, "invalid FIR mode or output");
+        String modeName = mode == 0 ? "IIR" : "FIR";
 
         return match(commandHex, "$.parameters.fir_processing_mode.write",
                 "FIR mode " + lib.channelName(channel),
@@ -412,7 +408,7 @@ public final class WriteDecodeService {
         if (ordinary && !validRequest(frame, payload, 6)) {
             return unknown(commandHex, "invalid V0104 phase request; payload=" + frame.payloadHex());
         }
-        requireLen(payload, 6, "phase");
+        if (payload.length != 6) return unknown(commandHex, "invalid phase length");
         int channel = u8(payload, 4);
         int state = u8(payload, 5);
         if (ordinary && (channel > 11 || state > 1)) {
@@ -470,7 +466,7 @@ public final class WriteDecodeService {
         if (isDsp408V0104() && (!validRequest(frame, payload, 13) || u8(payload, 4) > 11)) {
             return unknown(commandHex, "invalid V0104 channel-name request; payload=" + frame.payloadHex());
         }
-        requireLen(payload, 13, "channel name");
+        if (payload.length != 13) return unknown(commandHex, "invalid channel name length");
         int channel = u8(payload, 4);
         String name = asciiZeroTrim(payload, 5, 8);
 
@@ -492,10 +488,12 @@ public final class WriteDecodeService {
         if (ordinary && !validRequest(frame, payload, 6)) {
             return unknown(commandHex, "invalid V0104 matrix routing request; payload=" + frame.payloadHex());
         }
-        requireLen(payload, 6, "matrix routing");
+        // Preserve the historical zero-padded route variant accepted by this decoder.
+        boolean padded = !ordinary && payload.length == 7 && payload[6] == 0;
+        if (payload.length != 6 && !padded) return unknown(commandHex, "invalid matrix routing length");
         int output = u8(payload, 4);
         int mask = u8(payload, 5);
-        if (mask > (compact ? 3 : 15) || (ordinary && !validMatrixOutput(output, compactOutputs))) {
+        if (mask > (compact ? 3 : 15) || !validMatrixOutput(output, compactOutputs)) {
             return unknown(commandHex, "invalid matrix routing output=" + output
                     + " mask=0x%02X; payload=".formatted(mask) + frame.payloadHex());
         }
@@ -513,7 +511,7 @@ public final class WriteDecodeService {
     }
 
     private WriteDecodeResult decodeGeqInput(byte[] payload, String commandHex) {
-        requireLen(payload, 8, "geq");
+        if (payload.length != 8) return unknown(commandHex, "invalid geq length");
         int input = u8(payload, 4);
         int band = u8(payload, 5);
         int raw = u16le(payload, 6);
@@ -557,7 +555,7 @@ public final class WriteDecodeService {
     }
 
     private WriteDecodeResult decodeGate(byte[] payload, String commandHex) {
-        requireLen(payload, 13, "gate");
+        if (payload.length != 13) return unknown(commandHex, "invalid gate length");
         int input = u8(payload, 4);
         int attack = u16le(payload, 5);
         int release = u16le(payload, 7);
@@ -703,7 +701,7 @@ public final class WriteDecodeService {
         if (ordinary && !validRequest(frame, payload, 8)) {
             return unknown(commandHex, "invalid V0104 matrix gain request; payload=" + frame.payloadHex());
         }
-        requireLen(payload, 8, "matrix gain");
+        if (payload.length != 8) return unknown(commandHex, "invalid matrix gain length");
         int output = u8(payload, 4);
         int input = u8(payload, 5);
         int raw = u16le(payload, 6);
@@ -754,7 +752,7 @@ public final class WriteDecodeService {
         if (ordinary && !validRequest(frame, payload, 13)) {
             return unknown(commandHex, "invalid V0104 PEQ request; payload=" + frame.payloadHex());
         }
-        requireLen(payload, 13, "peq");
+        if (payload.length != 13) return unknown(commandHex, "invalid peq length");
         int channel = u8(payload, 4);
         int band = u8(payload, 5);
         int gainRaw = u16le(payload, 6);
@@ -866,12 +864,6 @@ public final class WriteDecodeService {
 
     private static String pointerOf(String path) {
         return path.replace("$", "").replace(".", "/");
-    }
-
-    private static void requireLen(byte[] payload, int len, String label) {
-        if (payload == null || payload.length < len) {
-            throw new IllegalArgumentException(label + " payload too short");
-        }
     }
 
     private static int u8(byte[] payload, int offset) {
