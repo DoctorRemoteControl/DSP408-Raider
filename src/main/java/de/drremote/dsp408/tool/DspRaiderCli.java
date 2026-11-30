@@ -119,7 +119,8 @@ public final class DspRaiderCli {
                 }
                 case "run" -> {
                     new CheckedDspScriptEngine(options.get("stream-host", "127.0.0.1"), options.number("stream-port",19081),
-                            options.get("control-host", "127.0.0.1"), options.number("control-port",19082), options.verbose(),sessionFactory(options))
+                            options.get("control-host", "127.0.0.1"), options.number("control-port",19082),
+                            options.verbose(), sessionFactory(options), options.values().get("device-id"))
                             .execute(options.path("in"),out);
                     return 0;
                 }

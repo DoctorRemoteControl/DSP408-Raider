@@ -21,6 +21,7 @@ final class ScriptRuntime implements AutoCloseable {
 
     private DspSession client;
     private final DspSessionFactory sessionFactory;
+    private final String expectedDeviceId;
     private GuiSnifferClient guiSniffer;
 
     ScriptRuntime(
@@ -31,12 +32,25 @@ final class ScriptRuntime implements AutoCloseable {
             boolean verbose,
             DspSessionFactory sessionFactory
     ) {
+        this(defaultStreamHost, defaultStreamPort, defaultControlHost, defaultControlPort, verbose, sessionFactory, null);
+    }
+
+    ScriptRuntime(
+            String defaultStreamHost,
+            int defaultStreamPort,
+            String defaultControlHost,
+            int defaultControlPort,
+            boolean verbose,
+            DspSessionFactory sessionFactory,
+            String expectedDeviceId
+    ) {
         this.defaultStreamHost = defaultStreamHost;
         this.defaultStreamPort = defaultStreamPort;
         this.defaultControlHost = defaultControlHost;
         this.defaultControlPort = defaultControlPort;
         this.verbose = verbose;
         this.sessionFactory = Objects.requireNonNull(sessionFactory);
+        this.expectedDeviceId = expectedDeviceId;
     }
 
     void connect(String streamHost, int streamPort, String controlHost, int controlPort) throws Exception {
@@ -55,8 +69,18 @@ final class ScriptRuntime implements AutoCloseable {
 
     void connectGuiSniffer(String streamHost, int streamPort) throws Exception {
         closeGuiSniffer();
-        guiSniffer = new GuiSnifferClient(streamHost, streamPort, verbose);
-        guiSniffer.connect();
+        var candidate = new GuiSnifferClient(streamHost, streamPort, verbose);
+        try {
+            candidate.connect();
+            if (expectedDeviceId != null) {
+                candidate.requireTarget(expectedDeviceId);
+            }
+            guiSniffer = candidate;
+        } catch (Exception | Error failure) {
+            try { candidate.close(); }
+            catch (Exception | Error cleanup) { failure.addSuppressed(cleanup); }
+            throw failure;
+        }
     }
 
     DspSession requireClient() {

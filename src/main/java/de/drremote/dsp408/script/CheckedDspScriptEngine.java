@@ -21,6 +21,7 @@ public final class CheckedDspScriptEngine {
     private final int streamPort, controlPort;
     private final boolean verbose;
     private final DspSessionFactory sessions;
+    private final String expectedDeviceId;
 
     public CheckedDspScriptEngine() {
         this((a,b,c,d,e) -> new ProxyClient(ProxyConfig.of(a,b,c,d,null,e)));
@@ -32,12 +33,19 @@ public final class CheckedDspScriptEngine {
 
     public CheckedDspScriptEngine(String streamHost, int streamPort, String controlHost,
                                   int controlPort, boolean verbose, DspSessionFactory sessions) {
+        this(streamHost, streamPort, controlHost, controlPort, verbose, sessions, null);
+    }
+
+    public CheckedDspScriptEngine(String streamHost, int streamPort, String controlHost,
+                                  int controlPort, boolean verbose, DspSessionFactory sessions,
+                                  String expectedDeviceId) {
         this.streamHost = Objects.requireNonNull(streamHost);
         this.streamPort = streamPort;
         this.controlHost = Objects.requireNonNull(controlHost);
         this.controlPort = controlPort;
         this.verbose = verbose;
         this.sessions = Objects.requireNonNull(sessions);
+        this.expectedDeviceId = expectedDeviceId;
     }
 
     public Map<String,Object> execute(Path path, PrintStream output) throws Exception {
@@ -48,7 +56,8 @@ public final class CheckedDspScriptEngine {
         Objects.requireNonNull(output);
         var compilation = DspdCompiler.compile(Objects.requireNonNull(source));
         if (!compilation.ok()) throw new DspdCompilationException(DspdCheckReport.text(sourceName, compilation));
-        try (var runtime = new ScriptRuntime(streamHost,streamPort,controlHost,controlPort,verbose,sessions)) {
+        try (var runtime = new ScriptRuntime(streamHost, streamPort, controlHost, controlPort,
+                verbose, sessions, expectedDeviceId)) {
             new DspdExecutor(sourceName, runtime, output).execute(compilation.program());
             return Collections.unmodifiableMap(new LinkedHashMap<>(runtime.variables));
         }
